@@ -244,28 +244,37 @@ def jsonld(src, get=None):
             except Exception:
                 continue
     _need(isinstance(found, list), "jsonld: parse failure")
-    out = []
-    for j in found:
-        loc = j.get("jobLocation") or {}
-        loc = loc[0] if isinstance(loc, list) and loc else loc
-        addr = (loc or {}).get("address") or {}
-        addr = addr if isinstance(addr, dict) else {}
-        sal = j.get("baseSalary") or {}
-        val = sal.get("value") or {} if isinstance(sal, dict) else {}
-        pay = ""
-        if isinstance(sal, dict) and sal.get("currency") == "GBP" and isinstance(val, dict) and (val.get("minValue") or val.get("value")):
-            pay = f"£{val.get('minValue') or val.get('value')} - £{val.get('maxValue') or val.get('value')} per {str(val.get('unitText', '')).lower()}"
-        pub, prec = _iso(j.get("datePosted"), "date")
-        url = j.get("url") or src["board_id"]
-        org = j.get("hiringOrganization") or {}
-        out.append(_job(source_job_id=str(j.get("identifier", {}).get("value") if isinstance(j.get("identifier"), dict) else j.get("identifier") or url),
-                        title=strip_html(j.get("title", "")), description=strip_html(j.get("description", "")),
-                        location=", ".join(x for x in [addr.get("addressLocality"), addr.get("addressCountry") if isinstance(addr.get("addressCountry"), str) else ""] if x),
-                        employment_type=" ".join(j["employmentType"]) if isinstance(j.get("employmentType"), list) else j.get("employmentType", ""),
-                        workplace="Remote" if j.get("jobLocationType") == "TELECOMMUTE" else "", pay_text=pay,
-                        published_at=pub, published_precision=prec, job_url=url,
-                        employer_name=org.get("name") if isinstance(org, dict) else None))
-    return out
+    return [_posting_job(j, src) for j in found]
+
+
+def _posting_job(j, src, url=None, sid=None):
+    """One schema.org JobPosting -> raw job."""
+    loc = j.get("jobLocation") or {}
+    loc = loc[0] if isinstance(loc, list) and loc else loc
+    addr = (loc or {}).get("address") or {} if isinstance(loc, dict) else {}
+    addr = addr if isinstance(addr, dict) else {}
+    sal = j.get("baseSalary") or {}
+    val = sal.get("value") or {} if isinstance(sal, dict) else {}
+    pay = ""
+    if isinstance(sal, dict) and sal.get("currency") == "GBP" and isinstance(val, dict) and (val.get("minValue") or val.get("value")):
+        pay = f"£{val.get('minValue') or val.get('value')} - £{val.get('maxValue') or val.get('value')} per {str(val.get('unitText', '')).lower()}"
+    pub, prec = _iso(j.get("datePosted"), "date")
+    url = url or j.get("url") or src["board_id"]
+    org = j.get("hiringOrganization") or {}
+    org_name = org.get("name") if isinstance(org, dict) else None
+    country = addr.get("addressCountry")
+    country = country.get("name") if isinstance(country, dict) else country if isinstance(country, str) else ""
+    ident = j.get("identifier")
+    ident = ident.get("value") if isinstance(ident, dict) else ident
+    agency = src.get("org_kind") == "agency"
+    return _job(source_job_id=str(sid or ident or url),
+                title=strip_html(j.get("title", "")), description=strip_html(j.get("description", "")),
+                location=", ".join(x for x in [addr.get("addressLocality"), addr.get("addressRegion"), country] if x),
+                employment_type=" ".join(j["employmentType"]) if isinstance(j.get("employmentType"), list) else j.get("employmentType", "") or "",
+                workplace="Remote" if j.get("jobLocationType") == "TELECOMMUTE" else "", pay_text=pay,
+                published_at=pub, published_precision=prec, job_url=url,
+                agency_name=src.get("org_name") if agency else None,
+                employer_name=None if agency and (not org_name or (src.get("org_name") or "").lower()[:5] in org_name.lower()) else org_name)
 
 
 def _page_advert(url):
@@ -639,17 +648,183 @@ def findatender(src, get=http.get_json):
     return out
 
 
+
+# ---------------- more public ATS / agency platforms (added 2026-11-29) ----------------
+def teamtailor(src, get=None):
+    """Teamtailor career-site RSS (public, no key; documented by Teamtailor). board_id = company subdomain or full career-site host."""
+    host = src["board_id"] if "." in src["board_id"] else f"{src['board_id']}.teamtailor.com"
+    out, offset = [], 0
+    while True:
+        text, _ = http.get_text(f"https://{host}/jobs.rss?per_page=100&offset={offset}", accept="application/rss+xml, application/xml")
+        root = ET.fromstring(text)
+        _need(root.tag == "rss", "teamtailor: not an RSS feed")
+        items = root.findall(".//item")
+        for it in items:
+            loc, remote, dept = [], "", ""
+            for el in it.iter():
+                tag = el.tag.split("}")[-1]
+                if tag in ("city", "country") and (el.text or "").strip():
+                    loc.append(el.text.strip())
+                elif tag == "remoteStatus":
+                    remote = (el.text or "").strip()
+            pub, prec = _iso(it.findtext("pubDate"))
+            link = it.findtext("link")
+            out.append(_job(source_job_id=it.findtext("guid") or link, title=strip_html(it.findtext("title") or ""),
+                            description=strip_html(it.findtext("description") or ""), location=", ".join(dict.fromkeys(loc)),
+                            workplace="Remote" if remote in ("fully", "remote") else "Hybrid" if remote == "hybrid" else "",
+                            published_at=pub, published_precision=prec, job_url=link,
+                            agency_name=src.get("org_name") if src.get("org_kind") == "agency" else None,
+                            employer_name=src.get("org_name") if src.get("org_kind") != "agency" else None))
+        if len(items) < 100 or offset >= 900:
+            return out
+        offset += 100
+
+
+def gem(src, get=http.get_json):
+    """Gem public Job Board API (documented, no key): api.gem.com/job_board/v0/{board}/job_posts/."""
+    d = get(f"https://api.gem.com/job_board/v0/{quote(src['board_id'])}/job_posts/")
+    d = d.get("job_posts", d.get("jobs")) if isinstance(d, dict) else d
+    _need(isinstance(d, list), "gem: no job list")
+    out = []
+    for j in d:
+        loc = j.get("location") or {}
+        locs = [loc.get("name")] if isinstance(loc, dict) else [str(loc)] if loc else []
+        locs += [x.get("name") for x in (j.get("offices") or []) if isinstance(x, dict) and x.get("name")]
+        pub, prec = _iso(j.get("first_published_at") or j.get("published_at") or j.get("created_at"))
+        upd, _ = _iso(j.get("updated_at"))
+        out.append(_job(source_job_id=str(j.get("id")), title=(j.get("title") or "").strip(),
+                        description=strip_html(j.get("content") or j.get("content_plain") or j.get("description") or ""),
+                        location=", ".join(dict.fromkeys(x for x in locs if x)), employment_type=j.get("employment_type") or "",
+                        workplace={"remote": "Remote", "hybrid": "Hybrid"}.get(str(j.get("location_type", "")).lower(), ""),
+                        published_at=pub, published_precision=prec, updated_at=upd,
+                        job_url=j.get("absolute_url") or j.get("url"), employer_name=src.get("org_name")))
+    return out
+
+
+BULLHORN_FIELDS = ("id,title,address(city,state,countryName),employmentType,dateLastPublished,publicDescription,"
+                   "salary,salaryUnit,isOpen,isPublic,isDeleted")
+
+
+def bullhorn(src, get=http.get_json):
+    """Bullhorn Open Source Career Portal public REST search, as agencies' own career portals call it (public jobs only).
+    board_id = '<swimlane>:<corpToken>|<career portal URL>'."""
+    key, _, portal = src["board_id"].partition("|")
+    lane, _, token = key.partition(":")
+    _need(lane.isdigit() and re.fullmatch(r"[A-Za-z0-9]+", token or ""), "bullhorn: bad board id")
+    base = f"https://public-rest{lane}.bullhornstaffing.com/rest-services/{token}/search/JobOrder"
+    out, start = [], 0
+    while True:
+        q = urlencode({"query": "(isOpen:1) AND (isDeleted:0)", "fields": BULLHORN_FIELDS, "count": 200, "start": start,
+                       "sort": "-dateLastPublished"})
+        d = get(f"{base}?{q}")
+        _need(isinstance(d.get("data"), list), "bullhorn: no data list")
+        for j in d["data"]:
+            if j.get("isPublic") in (0, False):
+                continue
+            a = j.get("address") or {}
+            pub, prec = _iso(j.get("dateLastPublished"))
+            pay = ""
+            if j.get("salary"):
+                pay = f"£{j['salary']:,.0f} {(j.get('salaryUnit') or '').strip()}".strip() if isinstance(j["salary"], (int, float)) else str(j["salary"])
+            link = (portal.rstrip("/") + f"/#/jobs/{j['id']}") if portal else f"{base}/{j['id']}"
+            out.append(_job(source_job_id=str(j["id"]), title=(j.get("title") or "").strip(), description=strip_html(j.get("publicDescription") or ""),
+                            location=", ".join(x for x in [a.get("city"), a.get("state"), a.get("countryName")] if x),
+                            employment_type=j.get("employmentType") or "", pay_text=pay, published_at=pub, published_precision=prec,
+                            job_url=link, agency_name=src.get("org_name") if src.get("org_kind") == "agency" else None,
+                            employer_name=src.get("org_name") if src.get("org_kind") != "agency" else None))
+        start += len(d["data"])
+        if not d["data"] or start >= min(d.get("total", 0), 2000):
+            return out
+
+
+JOB_URL_RX = re.compile(r"/(?:jobs?|vacanc(?:y|ies)|roles?|opportunit(?:y|ies)|contract-jobs?|positions?)/[^?#]*[A-Za-z0-9]{3,}", re.I)
+SITEMAP_NS = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
+
+
+def _sitemap_urls(url, depth=0):
+    """(loc, lastmod) pairs from a sitemap or sitemap index; job-like child sitemaps only."""
+    text, _ = http.get_text(url, accept="application/xml, text/xml")
+    root = ET.fromstring(text.lstrip("\ufeff").strip())
+    tag = root.tag.replace(SITEMAP_NS, "")
+    _need(tag in ("urlset", "sitemapindex"), "sitemap: not a sitemap")
+    if tag == "sitemapindex":
+        kids = [(e.findtext(f"{SITEMAP_NS}loc") or "").strip() for e in root.findall(f"{SITEMAP_NS}sitemap")]
+        jobish = [k for k in kids if re.search(r"job|vacanc|role|position", k, re.I)] or (kids if len(kids) <= 3 else [])
+        out = []
+        for k in jobish[:6]:
+            if depth < 2:
+                out += _sitemap_urls(k, depth + 1)
+        return out
+    return [((e.findtext(f"{SITEMAP_NS}loc") or "").strip(), (e.findtext(f"{SITEMAP_NS}lastmod") or "").strip())
+            for e in root.findall(f"{SITEMAP_NS}url")]
+
+
+def sitemap(src, get=None, detail_cache=None):
+    """Agency job pages listed in the site's own XML sitemap, read through the schema.org JobPosting each page publishes for job
+    search engines. robots.txt is checked for every page. New pages are read a few per run (cached), so a site is never crawled hard.
+    board_id = sitemap URL."""
+    from .discovery import robots_ok
+    cache = detail_cache if detail_cache is not None else {}
+    left = src.get("_details", 40)
+    locs = [(u, m) for u, m in _sitemap_urls(src["board_id"]) if u.startswith("http") and JOB_URL_RX.search(urlparse_path(u))]
+    _need(locs is not None, "sitemap: parse failure")
+    locs.sort(key=lambda x: x[1], reverse=True)
+    now = dt.datetime.now(dt.timezone.utc).isoformat()
+    out = []
+    from .extract import family_of
+    keep = set()
+    for u, mod in locs[:1500]:
+        slug = re.sub(r"[-_/]+", " ", urlparse_path(u).rsplit("/", 2)[-2 if urlparse_path(u).endswith("/") else -1])
+        slug = re.sub(r"\b(?:job|jobs|vacancy|\d+)\b", " ", slug, flags=re.I).strip()
+        if re.search(r"[a-z]{3}", slug, re.I) and not family_of(slug):
+            continue  # the page address names the role, and it is not one Work Radar covers: never fetched
+        key = f"sm:{u}"
+        keep.add(key)
+        hit = cache.get(key)
+        if (hit is None or (mod and hit.get("m") != mod)) and left > 0 and robots_ok(u):
+            left -= 1
+            try:
+                page, _ = http.get_text(u, timeout=20, retries=0)
+                p = next(iter(_jsonld_postings(page)), None)
+                if p and isinstance(p.get("description"), str):
+                    p["description"] = p["description"][:8000]
+                hit = {"m": mod, "p": {k: p.get(k) for k in ("title", "description", "datePosted", "validThrough", "employmentType",
+                                                            "jobLocation", "jobLocationType", "baseSalary", "hiringOrganization", "identifier")}
+                       if p else None}
+            except Exception:
+                hit = {"m": mod, "p": None}
+            cache[key] = hit
+        if not hit or not hit.get("p") or not hit["p"].get("title"):
+            continue
+        vt = _iso(hit["p"].get("validThrough"))[0]
+        if vt and vt < now:
+            continue
+        try:
+            out.append(_posting_job(hit["p"], src, url=u, sid=u))
+        except InvalidFeed:
+            continue
+    host = re.sub(r"^(https?://[^/]+).*", r"\1", src["board_id"])
+    for k in [k for k in cache if k.startswith(f"sm:{host}") and k not in keep]:
+        del cache[k]  # page left the sitemap: forget it, so the cache never grows without limit
+    return out
+
+
+def urlparse_path(u):
+    from urllib.parse import urlparse
+    return urlparse(u).path
+
+
 CONNECTORS = {"contractsfinder": contractsfinder, "greenhouse": greenhouse, "lever": lever, "ashby": ashby, "smartrecruiters": smartrecruiters, "workable": workable,
               "recruitee": recruitee, "personio": personio, "pinpoint": pinpoint,
               "remotive": remotive, "himalayas": himalayas, "remoteok": remoteok, "jobicy": jobicy, "arbeitnow": arbeitnow,
-              "adzuna": adzuna, "careerjet": careerjet, "themuse": themuse, "workingnomads": workingnomads, "findatender": findatender, "jsonld": jsonld, "rss": rss, "xmlfeed": xmlfeed, "reed": reed, "jooble": jooble}
+              "adzuna": adzuna, "careerjet": careerjet, "themuse": themuse, "workingnomads": workingnomads, "findatender": findatender, "jsonld": jsonld, "rss": rss, "teamtailor": teamtailor, "gem": gem, "bullhorn": bullhorn, "sitemap": sitemap, "xmlfeed": xmlfeed, "reed": reed, "jooble": jooble}
 
 API_HOST = {"greenhouse": "boards-api.greenhouse.io", "lever": "api.lever.co", "ashby": "api.ashbyhq.com",
             "smartrecruiters": "api.smartrecruiters.com", "workable": "apply.workable.com", "reed": "www.reed.co.uk", "jooble": "jooble.org",
             "contractsfinder": "www.contractsfinder.service.gov.uk", "remotive": "remotive.com", "himalayas": "himalayas.app",
             "remoteok": "remoteok.com", "jobicy": "jobicy.com", "arbeitnow": "www.arbeitnow.com", "adzuna": "api.adzuna.com",
             "careerjet": "public.api.careerjet.net", "themuse": "www.themuse.com", "workingnomads": "www.workingnomads.com",
-            "findatender": "www.find-tender.service.gov.uk"}
+            "findatender": "www.find-tender.service.gov.uk", "gem": "api.gem.com"}
 
 # Documented limits and conditions, recorded in the registry.
 ACCESS = {
@@ -676,8 +851,13 @@ ACCESS = {
     "themuse": "The Muse public jobs API, no key (500 requests/hour without one)",
     "workingnomads": "Working Nomads public jobs API, no key; link back to the advert",
     "findatender": "UK Find a Tender OCDS API, open data, no key",
+    "teamtailor": "Teamtailor public career-site RSS feed, no key",
+    "gem": "Gem public Job Board API, no key (help.gem.com job board API)",
+    "bullhorn": "Bullhorn career-portal public search (jobs the agency publishes to its own portal), no key",
+    "sitemap": "Agency's own XML sitemap + schema.org JobPosting on each job page; robots.txt checked per page; few new pages per run",
     "contractsfinder": "UK Government Contracts Finder OCDS API, open data, no key (Open Government Licence)",
 }
 INTERVAL = {"workable": 60, "reed": 120, "jooble": 360, "jsonld": 60, "rss": 30, "xmlfeed": 60, "contractsfinder": 60, "remotive": 60, "himalayas": 60,
-            "remoteok": 60, "jobicy": 60, "arbeitnow": 120, "adzuna": 120, "careerjet": 120, "pinpoint": 30, "themuse": 120, "workingnomads": 60, "findatender": 120}
+            "remoteok": 60, "jobicy": 60, "arbeitnow": 120, "adzuna": 120, "careerjet": 120, "pinpoint": 30, "themuse": 120, "workingnomads": 60, "findatender": 120,
+            "teamtailor": 30, "gem": 30, "bullhorn": 30, "sitemap": 60}
 DAILY_CAP = {"jooble": 95, "reed": 3000, "adzuna": 240, "careerjet": 300, "remoteok": 48}

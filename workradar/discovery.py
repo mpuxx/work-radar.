@@ -32,14 +32,16 @@ ATS_PATTERNS = [
     ("workable", r"apply\.workable\.com/([A-Za-z0-9_-]+)"),
     ("recruitee", r"([a-z0-9-]+)\.recruitee\.com"),
     ("personio", r"([a-z0-9-]+)\.jobs\.personio\.(?:de|com)"),
+    ("teamtailor", r"([a-z0-9-]+)\.teamtailor\.com"),
+    ("gem", r"jobs\.gem\.com/([A-Za-z0-9_-]+)"),
 ]
+BULLHORN_RX = re.compile(r"public-rest(\d+)\.bullhornstaffing\.com(?::443)?/rest-services/([A-Za-z0-9]+)")
 UNSUPPORTED = [("Workday", r"myworkdayjobs\.com|workday\.com/.+/job"), ("SuccessFactors", r"successfactors\.(?:com|eu)|jobs\.sap\.com"),
                ("Oracle Taleo", r"taleo\.net"), ("Oracle Recruiting Cloud", r"oraclecloud\.com/hcmUI"), ("iCIMS", r"icims\.com"),
                ("Jobvite", r"jobs\.jobvite\.com"), ("Eightfold", r"eightfold\.ai"), ("Avature", r"avature\.net"),
-               ("Phenom", r"phenompeople|/phenom"), ("Teamtailor", r"teamtailor\.com"), ("Pinpoint", r"pinpointhq\.com"),
+               ("Phenom", r"phenompeople|/phenom"), ("Pinpoint", r"pinpointhq\.com"),
                ("Broadbean/Volcanic", r"volcanic\.co\.uk|broadbean"), ("LinkedIn only", r"linkedin\.com/jobs")]
 INTEGRATION = {"Workday": "Workday has no public jobs API; needs the employer's CXS endpoint permission or a partner feed",
-               "Teamtailor": "Teamtailor public API needs a per-company key from the employer",
                "LinkedIn only": "LinkedIn jobs cannot be collected (terms); needs a direct feed from the organisation"}
 
 
@@ -81,6 +83,8 @@ def scan_careers(url):
             slug = m.group(1)
             if slug.lower() not in ("embed", "api", "www", "jobs", "careers") and (conn, slug) not in hints:
                 hints.append((conn, slug))
+    for m in BULLHORN_RX.finditer(html_text):
+        hints.append(("bullhorn", f"{m.group(1)}:{m.group(2)}|{url}"))
     unsup = [n for n, rx in UNSUPPORTED if re.search(rx, html_text, re.I)]
     if '"JobPosting"' in html_text or "'JobPosting'" in html_text:
         hints.append(("jsonld", url))
@@ -115,12 +119,37 @@ def probe_feeds(domain):
         if re.search(r"<source[\s>]", text[:1500]) and "<job>" in text:
             found.append(("xmlfeed", url))
             break
-    return found
+    return found or probe_sitemap(domain)
+
+
+def probe_sitemap(domain):
+    """Agencies without a feed: a job sitemap whose pages carry schema.org JobPosting (what sites publish for job search engines)."""
+    base = f"https://www.{domain.removeprefix('www.')}"
+    r = _robots(base)
+    maps = [] if isinstance(r, bool) else list(r.site_maps() or [])
+    maps = [m for m in maps if re.search(r"job|vacanc|role|position", m, re.I)] + [m for m in maps if not re.search(r"job|vacanc|role|position", m, re.I)]
+    maps += [base + p for p in ("/sitemap.xml", "/sitemap_index.xml", "/jobs-sitemap.xml", "/job-sitemap.xml") if base + p not in maps]
+    for sm in maps[:5]:
+        if not robots_ok(sm):
+            continue
+        try:
+            locs = [u for u, _ in connectors._sitemap_urls(sm) if connectors.JOB_URL_RX.search(connectors.urlparse_path(u))]
+        except Exception:
+            continue
+        if len(locs) < 5:
+            continue
+        for u in locs[:3]:
+            try:
+                if robots_ok(u) and any(True for _ in connectors._jsonld_postings(http.get_text(u, timeout=15, retries=0)[0])):
+                    return [("sitemap", sm)]
+            except Exception:
+                continue
+    return []
 
 
 def probe(conn, board, region="global"):
     """Live check. Returns (jobs, meta) or raises."""
-    src = {"connector": conn, "board_id": board, "region": region, "org_name": None}
+    src = {"connector": conn, "board_id": board, "region": region, "org_name": None, "_details": 12}
     meta = {}
     if conn == "greenhouse":
         try:
@@ -180,7 +209,7 @@ def assess(cand):
     guessed = not hints
     if guessed:
         slugs = list(dict.fromkeys([slugify(cand["name"]).replace("-", ""), slugify(cand["name"])]))
-        hints = [(c, s) for c in ("greenhouse", "lever", "ashby", "smartrecruiters", "recruitee", "pinpoint", "personio") for s in slugs]
+        hints = [(c, s) for c in ("greenhouse", "lever", "ashby", "smartrecruiters", "recruitee", "pinpoint", "personio", "teamtailor") for s in slugs]
         hints += [("lever", s + "@eu") for s in slugs[:1]]
     tried = []
     for conn, board in hints:
@@ -205,7 +234,7 @@ def assess(cand):
         base = dict(connector=conn, board_id=board, region=region, relevance=rel, identity=why)
         if not ok:
             return dict(base, state="review", reason=f"Feed works but identity unconfirmed ({why})")
-        if cand.get("kind") == "agency" and conn in ("rss", "xmlfeed") and rel["relevant_titles"] >= 1:
+        if cand.get("kind") == "agency" and conn in ("rss", "xmlfeed", "sitemap", "bullhorn", "teamtailor") and rel["relevant_titles"] >= 1:
             return dict(base, state="activated", reason=f"UK agency feed: {rel['relevant_titles']} relevant roles now; identity: {why}")
         if rel["relevant_uk"] >= 1:
             return dict(base, state="activated", reason=f"{rel['relevant_uk']} relevant UK roles now; identity: {why}")

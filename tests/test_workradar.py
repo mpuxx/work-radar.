@@ -267,5 +267,57 @@ class Clearance(unittest.TestCase):
         self.assertEqual(c("BA", "Describe the scope of work and discuss options."), "")
 
 
+class NewFeeds(unittest.TestCase):
+    def test_23_sitemap_jobposting_agency(self):
+        from unittest import mock
+        from workradar import connectors
+        sm = """<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+          <url><loc>https://ag.com/job/business-analyst-london-123</loc><lastmod>2026-11-28</lastmod></url>
+          <url><loc>https://ag.com/job/forklift-driver-456</loc><lastmod>2026-11-28</lastmod></url>
+          <url><loc>https://ag.com/job/old-delivery-manager-9</loc><lastmod>2026-11-01</lastmod></url>
+          <url><loc>https://ag.com/about-us</loc></url></urlset>"""
+        page = lambda t, vt: ('<script type="application/ld+json">{"@type":"JobPosting","title":"%s","description":"<p>6 month contract, '
+                              'outside IR35</p>","employmentType":"CONTRACTOR","validThrough":"%s","hiringOrganization":{"name":"Ag Recruitment"},'
+                              '"jobLocation":{"address":{"addressLocality":"London","addressCountry":"GB"}}}</script>' % (t, vt))
+        fetched = []
+        def gt(u, **k):
+            fetched.append(u)
+            if u.endswith("sitemap.xml"):
+                return sm, {}
+            return (page("Delivery Manager", "2026-11-05") if "old" in u else page("Business Analyst", "2099-01-01")), {}
+        cache = {}
+        src = {"board_id": "https://ag.com/sitemap.xml", "org_name": "Ag Recruitment", "org_kind": "agency"}
+        with mock.patch.object(connectors.http, "get_text", side_effect=gt), mock.patch("workradar.discovery.robots_ok", return_value=True):
+            jobs = connectors.sitemap(src, detail_cache=cache)
+            self.assertEqual([j["title"] for j in jobs], ["Business Analyst"])   # expired advert dropped
+            self.assertEqual(jobs[0]["agency_name"], "Ag Recruitment")
+            self.assertIsNone(jobs[0]["employer_name"])                         # the agency is not the employer
+            self.assertFalse(any("forklift" in u for u in fetched))              # off-topic pages are never fetched
+            n = len(fetched)
+            connectors.sitemap(src, detail_cache=cache)
+            self.assertEqual(len(fetched), n + 1)                                # second run: sitemap only, pages cached
+        with mock.patch.object(connectors.http, "get_text", side_effect=gt), mock.patch("workradar.discovery.robots_ok", return_value=False):
+            self.assertEqual(connectors.sitemap(src, detail_cache={}), [])        # robots.txt says no: nothing read
+
+    def test_24_teamtailor_gem_bullhorn(self):
+        from unittest import mock
+        from workradar import connectors
+        rss = """<?xml version="1.0"?><rss xmlns:tt="https://teamtailor.com/locations"><channel><item><title>Product Owner</title>
+          <link>https://acme.teamtailor.com/jobs/1-product-owner</link><guid>1</guid><pubDate>Fri, 27 Nov 2026 10:00:00 +0000</pubDate>
+          <description>Contract role</description><remoteStatus>hybrid</remoteStatus><tt:locations><tt:location><tt:city>Leeds</tt:city>
+          <tt:country>United Kingdom</tt:country></tt:location></tt:locations></item></channel></rss>"""
+        with mock.patch.object(connectors.http, "get_text", return_value=(rss, {})):
+            j = connectors.teamtailor({"board_id": "acme", "org_name": "Acme"})
+        self.assertEqual((j[0]["title"], j[0]["location"], j[0]["workplace"]), ("Product Owner", "Leeds, United Kingdom", "Hybrid"))
+        g = connectors.gem({"board_id": "acme", "org_name": "Acme"}, get=lambda u, **k: [
+            {"id": 7, "title": "Delivery Lead", "absolute_url": "https://jobs.gem.com/acme/7", "location": {"name": "London"}, "content": "<p>x</p>"}])
+        self.assertEqual((g[0]["title"], g[0]["location"]), ("Delivery Lead", "London"))
+        b = connectors.bullhorn({"board_id": "32:ABC123|https://jobs.ag.com", "org_name": "Ag", "org_kind": "agency"},
+                                get=lambda u, **k: {"total": 1, "data": [{"id": 5, "title": "Business Analyst", "isPublic": 1,
+                                                                          "address": {"city": "Bristol"}, "employmentType": "Contract",
+                                                                          "publicDescription": "<p>Day rate</p>", "dateLastPublished": 1764300000000}]})
+        self.assertEqual((b[0]["job_url"], b[0]["agency_name"]), ("https://jobs.ag.com/#/jobs/5", "Ag"))
+
+
 if __name__ == "__main__":
     unittest.main()

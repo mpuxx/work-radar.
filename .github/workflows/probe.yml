@@ -16,4 +16,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python tools/probe.py ${{ inputs.domains }}
+      # Input goes through an env var, so URLs with & or ; are read as text, never run as shell.
+      - run: set -f; python tools/probe.py $DOMAINS
+        env:
+          DOMAINS: ${{ inputs.domains }}

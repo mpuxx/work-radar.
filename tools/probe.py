@@ -69,6 +69,22 @@ def show(url):
     print(flush=True)
 
 
+def assess(arg):
+    """assess:<agency domain> or assess:<connector>=<board>: run Work Radar's own discovery check and print what it would decide."""
+    import json, os
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+    from workradar import discovery
+    body = arg.split(":", 1)[1]
+    if "=" in body:
+        conn, board = body.split("=", 1)
+        cand = {"name": board, "kind": "job_board", "hints": [f"{conn}:{board}"]}
+    else:
+        cand = {"name": body.split(".")[-2 if body.count(".") > 1 else 0], "kind": "agency", "domain": body.removeprefix("www.")}
+    d = discovery.assess(cand)
+    print(f"=== ASSESS {body}: {d.get('state')} via {d.get('connector')}:{str(d.get('board_id'))[:90]}\n {d.get('reason', '')[:300]}\n"
+          f" relevance={json.dumps(d.get('relevance'))[:400]}", flush=True)
+
+
 if __name__ == "__main__":
     for d in sys.argv[1:]:
-        show(d) if d.startswith("http") else probe(d)
+        assess(d) if d.startswith("assess:") else show(d) if d.startswith("http") else probe(d)
