@@ -51,7 +51,7 @@ def request_check_now(db, source_id=None):
 # ---------------- fetch (no DB access in worker threads) ----------------
 def fetch(src, detail_cache=None):
     fn = connectors.CONNECTORS[src["connector"]]
-    if src["connector"] in ("reed", "smartrecruiters", "rss"):
+    if src["connector"] in ("reed", "smartrecruiters", "rss", "sitemap"):
         return fn(src, detail_cache=detail_cache)
     if src["connector"] == "jooble":
         return fn(src, budget=src.get("_budget", 22))
@@ -86,7 +86,7 @@ def _rate_str(r):
     return None if r["rate_min"] is None else f"{r['currency']} {r['rate_min']:g}-{r['rate_max']:g}/{r['pay_period']}"
 
 
-ROTATING = {"reed", "jooble"}   # searched a batch of terms per run, not the whole board
+ROTATING = {"reed", "jooble", "nhsjobs"}   # searched a batch of terms per run, not the whole board
 ROTATING_KEEP_HOURS = 72        # a full sweep of the terms takes under a day; 72 h leaves room for a missed run
 
 

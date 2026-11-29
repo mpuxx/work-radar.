@@ -12,7 +12,7 @@ tracks changes, runs strict saved searches and raises in-app alerts. It runs its
 ## Code map
 | File | Job |
 |---|---|
-| `workradar/connectors.py` | one function per platform: Greenhouse, Lever (incl. EU), Ashby, SmartRecruiters, Workable, Recruitee, Personio XML, JSON-LD JobPosting, RSS, Reed, Jooble, Contracts Finder |
+| `workradar/connectors.py` | one function per platform: Greenhouse, Lever (incl. EU), Ashby, SmartRecruiters, Workable, Recruitee, Personio XML, Teamtailor RSS, Gem, Bullhorn portals, JSON-LD JobPosting, agency job sitemaps, RSS, Reed, Jooble, NHS Jobs, Contracts Finder, Find a Tender |
 | `workradar/http.py` | polite HTTP: 2 per host, Retry-After, backoff, request counts |
 | `workradar/extract.py` | labels with provenance: engagement, hours, rate, IR35, duration, start, attendance, UK eligibility, skills, family |
 | `workradar/collector.py` | queue, leases, caps, atomic per-source import, change tracking, stale marking, link checks |
@@ -37,8 +37,8 @@ tracks changes, runs strict saved searches and raises in-app alerts. It runs its
 - Test account: `test-user` with two Business Analyst searches. No real user receives anything.
 
 ## Known limits
-- Most recruitment agencies run their own sites (often Broadbean/Volcanic). They are scanned on the runner for a
-  public feed or JobPosting data; where none exists they are covered through Reed and Jooble adverts instead.
+- Most recruitment agencies run their own sites (often Broadbean/Volcanic/Eploy). They are scanned on the runner for a public feed, then a job sitemap whose pages carry JobPosting data (read a few pages per run, robots.txt checked per page), or a
+  Bullhorn career portal; where none exists they are covered through Reed and Jooble adverts instead.
 - Workday, SuccessFactors, Taleo, iCIMS and similar have no public jobs API. These employers are marked
   `unsupported` with the integration needed.
 - LinkedIn is not collected (terms).
