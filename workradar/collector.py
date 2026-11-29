@@ -86,7 +86,7 @@ def _rate_str(r):
     return None if r["rate_min"] is None else f"{r['currency']} {r['rate_min']:g}-{r['rate_max']:g}/{r['pay_period']}"
 
 
-ROTATING = {"reed", "jooble"}   # searched a batch of terms per run, not the whole board
+ROTATING = {"reed", "jooble", "nhsjobs"}   # searched a batch of terms per run, not the whole board
 ROTATING_KEEP_HOURS = 72        # a full sweep of the terms takes under a day; 72 h leaves room for a missed run
 
 

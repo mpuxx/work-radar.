@@ -79,7 +79,7 @@ def assess(arg):
         conn, board = body.split("=", 1)
         cand = {"name": board, "kind": "job_board", "hints": [f"{conn}:{board}"]}
     else:
-        cand = {"name": body.split(".")[-2 if body.count(".") > 1 else 0], "kind": "agency", "domain": body.removeprefix("www.")}
+        cand = {"name": body.removeprefix("www.").split(".")[0], "kind": "agency", "domain": body.removeprefix("www.")}
     d = discovery.assess(cand)
     print(f"=== ASSESS {body}: {d.get('state')} via {d.get('connector')}:{str(d.get('board_id'))[:90]}\n {d.get('reason', '')[:300]}\n"
           f" relevance={json.dumps(d.get('relevance'))[:400]}", flush=True)

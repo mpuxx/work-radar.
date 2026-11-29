@@ -252,6 +252,7 @@ def _posting_job(j, src, url=None, sid=None):
     loc = j.get("jobLocation") or {}
     loc = loc[0] if isinstance(loc, list) and loc else loc
     addr = (loc or {}).get("address") or {} if isinstance(loc, dict) else {}
+    addr = addr[0] if isinstance(addr, list) and addr else addr
     addr = addr if isinstance(addr, dict) else {}
     sal = j.get("baseSalary") or {}
     val = sal.get("value") or {} if isinstance(sal, dict) else {}
@@ -749,7 +750,7 @@ def _sitemap_urls(url, depth=0):
     _need(tag in ("urlset", "sitemapindex"), "sitemap: not a sitemap")
     if tag == "sitemapindex":
         kids = [(e.findtext(f"{SITEMAP_NS}loc") or "").strip() for e in root.findall(f"{SITEMAP_NS}sitemap")]
-        jobish = [k for k in kids if re.search(r"job|vacanc|role|position", k, re.I)] or (kids if len(kids) <= 3 else [])
+        jobish = [k for k in kids if re.search(r"job|vacanc|role|position", k, re.I)] or kids[:6]
         out = []
         for k in jobish[:6]:
             if depth < 2:
@@ -814,17 +815,42 @@ def urlparse_path(u):
     return urlparse(u).path
 
 
+
+def nhsjobs(src, get=None):
+    """NHS Jobs public search XML (the NHSBSA 'Self-Serve Job Adverts' feed, no key). Searched with a rotating batch of title terms.
+    Mostly permanent and fixed-term NHS roles; each advert links back to NHS Jobs."""
+    terms = SEARCHES if os.environ.get("WORKRADAR_FULL_SWEEP") == "1" else _batch(SEARCHES, src.get("_batch", 20), _slot(2))
+    out, seen = [], set()
+    for term in terms:
+        text, _ = http.get_text("https://www.jobs.nhs.uk/api/v1/search_xml?" + urlencode({"keyword": term}), accept="application/xml")
+        root = ET.fromstring(text)
+        _need(root.tag == "nhsJobs", "nhsjobs: unexpected XML root")
+        for v in root.findall("vacancyDetails"):
+            f = lambda k: (v.findtext(k) or "").strip()
+            if not f("id") or f("id") in seen:
+                continue
+            seen.add(f("id"))
+            pub, prec = _iso(f("postDate") or None)
+            close = f("closeDate")
+            out.append(_job(source_job_id=f("id"), title=f("title"),
+                            description=(f"Closes {close}. " if close else "") + strip_html(f("description")),
+                            location=", ".join(x.text.strip() for x in v.findall("locations/location") if x.text) or "UK",
+                            employment_type=f("type"), pay_text=f("salary"), published_at=pub, published_precision=prec,
+                            job_url=f("url") or f"https://www.jobs.nhs.uk/candidate/jobadvert/{f('reference')}", employer_name=f("employer") or None))
+    return out
+
+
 CONNECTORS = {"contractsfinder": contractsfinder, "greenhouse": greenhouse, "lever": lever, "ashby": ashby, "smartrecruiters": smartrecruiters, "workable": workable,
               "recruitee": recruitee, "personio": personio, "pinpoint": pinpoint,
               "remotive": remotive, "himalayas": himalayas, "remoteok": remoteok, "jobicy": jobicy, "arbeitnow": arbeitnow,
-              "adzuna": adzuna, "careerjet": careerjet, "themuse": themuse, "workingnomads": workingnomads, "findatender": findatender, "jsonld": jsonld, "rss": rss, "teamtailor": teamtailor, "gem": gem, "bullhorn": bullhorn, "sitemap": sitemap, "xmlfeed": xmlfeed, "reed": reed, "jooble": jooble}
+              "adzuna": adzuna, "careerjet": careerjet, "themuse": themuse, "workingnomads": workingnomads, "findatender": findatender, "jsonld": jsonld, "rss": rss, "teamtailor": teamtailor, "gem": gem, "bullhorn": bullhorn, "sitemap": sitemap, "nhsjobs": nhsjobs, "xmlfeed": xmlfeed, "reed": reed, "jooble": jooble}
 
 API_HOST = {"greenhouse": "boards-api.greenhouse.io", "lever": "api.lever.co", "ashby": "api.ashbyhq.com",
             "smartrecruiters": "api.smartrecruiters.com", "workable": "apply.workable.com", "reed": "www.reed.co.uk", "jooble": "jooble.org",
             "contractsfinder": "www.contractsfinder.service.gov.uk", "remotive": "remotive.com", "himalayas": "himalayas.app",
             "remoteok": "remoteok.com", "jobicy": "jobicy.com", "arbeitnow": "www.arbeitnow.com", "adzuna": "api.adzuna.com",
             "careerjet": "public.api.careerjet.net", "themuse": "www.themuse.com", "workingnomads": "www.workingnomads.com",
-            "findatender": "www.find-tender.service.gov.uk", "gem": "api.gem.com"}
+            "findatender": "www.find-tender.service.gov.uk", "gem": "api.gem.com", "nhsjobs": "www.jobs.nhs.uk"}
 
 # Documented limits and conditions, recorded in the registry.
 ACCESS = {
@@ -855,9 +881,10 @@ ACCESS = {
     "gem": "Gem public Job Board API, no key (help.gem.com job board API)",
     "bullhorn": "Bullhorn career-portal public search (jobs the agency publishes to its own portal), no key",
     "sitemap": "Agency's own XML sitemap + schema.org JobPosting on each job page; robots.txt checked per page; few new pages per run",
+    "nhsjobs": "NHS Jobs public search XML feed (NHSBSA Self-Serve Job Adverts API), no key; links back to NHS Jobs",
     "contractsfinder": "UK Government Contracts Finder OCDS API, open data, no key (Open Government Licence)",
 }
 INTERVAL = {"workable": 60, "reed": 120, "jooble": 360, "jsonld": 60, "rss": 30, "xmlfeed": 60, "contractsfinder": 60, "remotive": 60, "himalayas": 60,
             "remoteok": 60, "jobicy": 60, "arbeitnow": 120, "adzuna": 120, "careerjet": 120, "pinpoint": 30, "themuse": 120, "workingnomads": 60, "findatender": 120,
-            "teamtailor": 30, "gem": 30, "bullhorn": 30, "sitemap": 60}
-DAILY_CAP = {"jooble": 95, "reed": 3000, "adzuna": 240, "careerjet": 300, "remoteok": 48}
+            "teamtailor": 30, "gem": 30, "bullhorn": 30, "sitemap": 60, "nhsjobs": 120}
+DAILY_CAP = {"nhsjobs": 300, "jooble": 95, "reed": 3000, "adzuna": 240, "careerjet": 300, "remoteok": 48}

@@ -9436,5 +9436,127 @@
   "origin": "Mike asked for UK specialist tech agencies (2026-11-26)",
   "careers_url": "https://www.nicollcurtin.com/jobs/",
   "target_sector": true
+ },
+ {
+  "name": "Venn Group",
+  "kind": "agency",
+  "domain": "venngroup.com",
+  "sectors": [
+   "IT / change / interim recruitment"
+  ],
+  "hints": [],
+  "origin": "desk research 2026-11-29: UK contract/interim agency; checked for a feed, then a job sitemap with JobPosting pages",
+  "careers_url": null,
+  "target_sector": true
+ },
+ {
+  "name": "Eden Brown",
+  "kind": "agency",
+  "domain": "edenbrown.com",
+  "sectors": [
+   "IT / change / interim recruitment"
+  ],
+  "hints": [],
+  "origin": "desk research 2026-11-29: UK contract/interim agency; checked for a feed, then a job sitemap with JobPosting pages",
+  "careers_url": null,
+  "target_sector": true
+ },
+ {
+  "name": "Sellick Partnership",
+  "kind": "agency",
+  "domain": "sellickpartnership.co.uk",
+  "sectors": [
+   "IT / change / interim recruitment"
+  ],
+  "hints": [],
+  "origin": "desk research 2026-11-29: UK contract/interim agency; checked for a feed, then a job sitemap with JobPosting pages",
+  "careers_url": null,
+  "target_sector": true
+ },
+ {
+  "name": "Badenoch + Clark",
+  "kind": "agency",
+  "domain": "badenochandclark.com",
+  "sectors": [
+   "IT / change / interim recruitment"
+  ],
+  "hints": [],
+  "origin": "desk research 2026-11-29: UK contract/interim agency; checked for a feed, then a job sitemap with JobPosting pages",
+  "careers_url": null,
+  "target_sector": true
+ },
+ {
+  "name": "Oho Group",
+  "kind": "agency",
+  "domain": "ohogroup.com",
+  "sectors": [
+   "IT / change / interim recruitment"
+  ],
+  "hints": [],
+  "origin": "desk research 2026-11-29: UK contract/interim agency; checked for a feed, then a job sitemap with JobPosting pages",
+  "careers_url": null,
+  "target_sector": true
+ },
+ {
+  "name": "Tile Hill",
+  "kind": "agency",
+  "domain": "tilehill.co.uk",
+  "sectors": [
+   "IT / change / interim recruitment"
+  ],
+  "hints": [],
+  "origin": "desk research 2026-11-29: UK contract/interim agency; checked for a feed, then a job sitemap with JobPosting pages",
+  "careers_url": null,
+  "target_sector": true
+ },
+ {
+  "name": "Interim Partners",
+  "kind": "agency",
+  "domain": "interimpartners.com",
+  "sectors": [
+   "IT / change / interim recruitment"
+  ],
+  "hints": [],
+  "origin": "desk research 2026-11-29: UK contract/interim agency; checked for a feed, then a job sitemap with JobPosting pages",
+  "careers_url": null,
+  "target_sector": true
+ },
+ {
+  "name": "Langley James",
+  "kind": "agency",
+  "domain": "langleyjames.com",
+  "sectors": [
+   "IT / change / interim recruitment"
+  ],
+  "hints": [],
+  "origin": "desk research 2026-11-29: UK contract/interim agency; checked for a feed, then a job sitemap with JobPosting pages",
+  "careers_url": null,
+  "target_sector": true
+ },
+ {
+  "name": "Hamlyn Williams",
+  "kind": "agency",
+  "domain": "hamlynwilliams.com",
+  "sectors": [
+   "IT / change / interim recruitment"
+  ],
+  "hints": [],
+  "origin": "desk research 2026-11-29: UK contract/interim agency; checked for a feed, then a job sitemap with JobPosting pages",
+  "careers_url": null,
+  "target_sector": true
+ },
+ {
+  "name": "NHS Jobs",
+  "kind": "job_board",
+  "domain": "jobs.nhs.uk",
+  "sectors": [
+   "public sector"
+  ],
+  "hints": [
+   "nhsjobs:search"
+  ],
+  "origin": "NHSBSA public search XML feed, tested live from the GitHub runner 2026-11-29",
+  "careers_url": null,
+  "target_sector": true
  }
 ]
