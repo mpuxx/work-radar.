@@ -169,6 +169,16 @@ th, td { text-align: left; padding: .45rem .7rem; border-bottom: 1px solid var(-
 th { color: var(--muted) }
 caption { text-align: left; padding: .6rem .7rem; font-weight: 700 }
 
+.intake { border-color: var(--ink); background: var(--ink); color: var(--paper) }
+.intake h2, .intake h3 { color: var(--accent) }
+.intake .btn.quiet { color: var(--paper) }
+.intake .opt span { color: var(--ink) }
+.intake .opt input:checked + span { background: var(--accent); color: var(--accent-ink) }
+.intake .step { display: grid; gap: .75rem }
+.intake .progress { font-size: .9rem; color: var(--paper); opacity: .85 }
+.intake .hint { color: var(--paper); opacity: .85 }
+.intake .opt input:focus-visible + span, .intake .btn:focus-visible { outline-color: var(--accent) }
+ol.ask { margin: 0; padding-left: 1.4rem; display: grid; gap: .4rem }
 footer { border-top: 2px solid var(--line); padding-block: 1.25rem 3rem; font-size: .95rem; color: var(--muted) }
 footer .wrap { display: grid; gap: .5rem }
 @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth } }
@@ -222,6 +232,14 @@ footer .wrap { display: grid; gap: .5rem }
       <p class="status-line" id="status">Loading the latest check…</p>
     </div>
 
+    <section class="box intake" id="intake" aria-labelledby="h-intake" hidden>
+      <h2 id="h-intake" tabindex="-1">New here? Five quick questions.</h2>
+      <div id="intake-body">
+        <p>One question at a time. We set up your search and your deal-breakers. You can change anything after.</p>
+        <div class="actions"><button type="button" class="btn primary" id="intake-go">Start the 5 questions</button><button type="button" class="btn quiet" id="intake-skip">No thanks, hide this</button></div>
+      </div>
+    </section>
+
     <form class="search" id="search" aria-labelledby="h-search" novalidate>
       <h2 id="h-search" class="vh">Your search</h2>
       <div class="field">
@@ -241,10 +259,22 @@ footer .wrap { display: grid; gap: .5rem }
           <fieldset><legend>Also include whole job families</legend><span class="hint">Every role in the family, whatever the exact title.</span><div class="opts" id="o-fam"></div></fieldset>
         </div>
       </details>
+      <details class="more" id="dbmore">
+        <summary id="db-sum">Deal-breakers: never show me these</summary>
+        <div>
+          <p class="hint">These apply to every search, including saved ones. We only hide a job when the advert says so. If it doesn't say, the job stays and is tagged "Not stated".</p>
+          <fieldset><legend>Hide jobs that are</legend><div class="opts" id="o-db"></div></fieldset>
+          <div class="field"><label for="db-words">Hide titles with these words</label>
+            <input type="text" id="db-words" autocomplete="off" aria-describedby="db-words-hint"><span class="hint" id="db-words-hint">Separate with commas, like: graduate, junior, gambling</span></div>
+          <div class="field"><label for="db-orgs">Hide these companies or agencies</label>
+            <input type="text" id="db-orgs" autocomplete="off" aria-describedby="db-orgs-hint"><span class="hint" id="db-orgs-hint">Separate with commas. Matches the employer or agency name.</span></div>
+        </div>
+      </details>
       <p class="dirty" id="dirty" hidden>You changed your search. Press Find jobs to update the results.</p>
       <div class="actions">
         <button type="submit" class="btn primary big">Find jobs</button>
         <button type="button" class="btn" id="savesearch">Save this search</button>
+        <button type="button" class="btn quiet" id="intake-again">Set up with 5 questions</button>
       </div>
       <p class="note" id="savesearch-msg" hidden></p>
     </form>
@@ -253,6 +283,7 @@ footer .wrap { display: grid; gap: .5rem }
       <div class="reshead">
         <h2 id="h-res" tabindex="-1">Loading jobs…</h2>
         <p class="rules" id="rules"></p>
+        <p class="rules" id="dbline" hidden></p>
         <p class="rules" id="fams"></p>
       </div>
       <ol class="cards" id="exact"></ol>
@@ -356,7 +387,14 @@ const OPTS = {
   ir35: [["any", "Any"], ["outside", "Outside IR35 only"]],
   clr: [["any", "Any"], ["need", "Only roles that need SC or DV"], ["none", "Hide roles that need SC or DV"]],
 };
-const MULTI = { eng: true, fam: true };
+const MULTI = { eng: true, fam: true, db: true };
+OPTS.db = [["inside", "Inside IR35"], ["onsite", "Fully in the office"], ["noclient", "Agency, client not named"], ["clear", "Needs SC or DV clearance"]];
+// Deal-breakers apply to every search. They hide a job only when the advert states the thing; unstated stays, with a "Not stated" tag.
+const DB_DEFAULT = { hide: [], words: "", orgs: "" };
+let DB = Object.assign(clone(DB_DEFAULT), store.get("dealbreakers", {}));
+if (!Array.isArray(DB.hide)) DB.hide = [];
+const list = s => String(s || "").split(",").map(x => x.trim()).filter(Boolean);
+const dbOn = db => db.hide.length + list(db.words).length + list(db.orgs).length;
 // Default: every contract role across all job families, newest first. Narrow it down from there.
 const DEFAULT = { q: "", fam: [], eng: ["day", "fixed", "temp"], where: "any", posted: "any", rate: "any", ir35: "any", clr: "any" };
 let F = Object.assign(clone(DEFAULT), store.get("search_v2", {}));
@@ -368,16 +406,23 @@ const STAGES = ["Saved", "Applied", "Recruiter call", "Interview", "Offer", "Not
 
 function drawOptions() {
   OPTS.fam = FAMS.map(f => [f, f]);
-  for (const k of ["eng", "where", "posted", "clr", "rate", "ir35", "fam"]) {
-    const type = MULTI[k] ? "checkbox" : "radio";
+  for (const k of ["eng", "where", "posted", "clr", "rate", "ir35", "fam", "db"]) {
+    const type = MULTI[k] ? "checkbox" : "radio", cur = k === "db" ? DB.hide : F[k];
     $("#o-" + k).innerHTML = OPTS[k].map(([v, l]) => {
-      const on = MULTI[k] ? F[k].includes(v) : F[k] === v;
+      const on = MULTI[k] ? cur.includes(v) : cur === v;
       return `<label class="opt"><input type="${type}" name="f-${k}" value="${esc(v)}"${on ? " checked" : ""}><span>${esc(l)}</span></label>`;
     }).join("");
   }
   $("#q").value = F.q;
   if (F.rate !== "any" || F.ir35 !== "any" || F.fam.length) $("#more").open = true;
+  $("#db-words").value = DB.words; $("#db-orgs").value = DB.orgs;
+  const n = dbOn(DB); $("#db-sum").textContent = `Deal-breakers: never show me these${n ? ` (${n} on)` : ""}`;
 }
+function readDB() {
+  return { hide: $$('input[name="f-db"]:checked').map(i => i.value), words: $("#db-words").value.trim(), orgs: $("#db-orgs").value.trim() };
+}
+const formState = () => JSON.stringify([readForm(), readDB()]);
+const appliedState = () => JSON.stringify([F, DB]);
 function readForm() {
   const f = { q: $("#q").value.trim() };
   for (const k of ["eng", "fam"]) f[k] = $$(`input[name="f-${k}"]:checked`).map(i => i.value);
@@ -397,8 +442,20 @@ const titleHit = (j, q) => {
   const have = new Set(norm(j.title));
   return want.every(w => have.has(w));
 };
-function rules(j, f) {
-  const r = [];
+function dealRules(j, db) {
+  const r = [], h = db.hide;
+  if (h.includes("inside")) r.push({ k: "db", v: j.ir35 === "Inside IR35" ? "fail" : "pass", unstated: j.ir35 === "Not stated", why: j.ir35 === "Inside IR35" ? "Deal-breaker: inside IR35" : "Not inside IR35", miss: "IR35", quiet: true });
+  if (h.includes("onsite")) r.push({ k: "db", v: j.attendance === "On-site" ? "fail" : "pass", unstated: j.attendance === "Not stated", why: j.attendance === "On-site" ? "Deal-breaker: fully in the office" : "Not fully in the office", miss: "Office days", quiet: true });
+  if (h.includes("noclient")) r.push({ k: "db", v: j.agency && !j.employer ? "fail" : "pass", why: j.agency && !j.employer ? "Deal-breaker: client not named" : "Employer named", quiet: true });
+  if (h.includes("clear")) r.push({ k: "db", v: j.clr === "SC" || j.clr === "DV" ? "fail" : "pass", why: j.clr === "SC" || j.clr === "DV" ? `Deal-breaker: needs ${j.clr}` : "No SC or DV mentioned", quiet: true });
+  const t = words(j.title), badW = list(db.words).find(w => t.includes(words(w)));
+  if (badW) r.push({ k: "db", v: "fail", why: `Deal-breaker: title has "${badW}"` });
+  const who = words([j.employer, j.agency].join(" ")), badO = list(db.orgs).find(o => words(o).trim() && who.includes(words(o)));
+  if (badO) r.push({ k: "db", v: "fail", why: `Deal-breaker: ${badO}` });
+  return r;
+}
+function rules(j, f, withDB = true) {
+  const r = withDB ? dealRules(j, DB) : [];
   const t = titleHit(j, f.q), fam = f.fam.includes(j.family), all = !f.q && !f.fam.length;
   r.push({ k: "title", v: (t || fam || all) ? "pass" : "fail",
     why: t ? `Title has "${f.q}"` : (fam || all) ? (j.family || "Your job families") : `Title doesn't have "${f.q}"` });
@@ -420,7 +477,7 @@ function rules(j, f) {
     r.push({ k: "rate", v: j.unit === "day" ? ((j.rate_max ?? j.rate_min) >= +f.rate ? "pass" : "fail") : "unknown", why: `£${f.rate}+ a day`, miss: "Day rate" });
   if (f.ir35 === "outside")
     r.push({ k: "ir35", v: j.ir35 === "Outside IR35" ? "pass" : j.ir35 === "Inside IR35" ? "fail" : "unknown", why: "Outside IR35", miss: "IR35" });
-  return r;
+  return r.filter(x => x.k !== "db").concat(r.filter(x => x.k === "db"));
 }
 const verdict = r => r.some(x => x.v === "fail") ? "fail" : r.some(x => x.v === "unknown") ? "unknown" : "pass";
 function split(f) {
@@ -466,7 +523,7 @@ function whoText(j) {
 }
 function whyList(j, f) {
   const r = rules(j, f);
-  return `<ul class="why">${r.filter(x => x.v === "pass").map(x => `<li>${esc(x.why)}</li>`).join("")}${r.filter(x => x.v === "unknown").map(x => `<li class="no">Not stated: ${esc(x.miss)}</li>`).join("")}</ul>`;
+  return `<ul class="why">${r.filter(x => x.v === "pass" && !x.quiet).map(x => `<li>${esc(x.why)}</li>`).join("")}${r.filter(x => x.v === "unknown" || x.unstated).map(x => `<li class="no">Not stated: ${esc(x.miss)}</li>`).join("")}</ul>`;
 }
 const isSaved = id => saved.some(s => s.id === id);
 function saveBtn(j) {
@@ -508,6 +565,13 @@ function renderResults() {
   const n = ex.length;
   $("#h-res").textContent = n === 0 ? "No jobs match all your rules" : `${n.toLocaleString("en-GB")} job${n === 1 ? "" : "s"} match${n === 1 ? "es" : ""} your rules`;
   $("#rules").textContent = "Your rules: " + rulesText(F);
+  const dbl = $("#dbline"), nOn = dbOn(DB);
+  dbl.hidden = !nOn;
+  if (nOn) {
+    const hid = J.filter(j => verdict(rules(j, F)) === "fail" && verdict(rules(j, F, false)) === "pass").length;
+    dbl.innerHTML = `Deal-breakers on: ${esc([...DB.hide.map(v => lab("db", v)), ...list(DB.words).map(w => `"${w}"`), ...list(DB.orgs)].join(", "))}. ` +
+      `${hid.toLocaleString("en-GB")} job${hid === 1 ? "" : "s"} hidden. <button type="button" class="famlink" data-editdb="1">Change deal-breakers</button>`;
+  }
   const byFam = {}; ex.forEach(j => byFam[j.family] = (byFam[j.family] || 0) + 1);
   $("#fams").innerHTML = n && !F.q && F.fam.length !== 1 ? `<span class="muted">By job family:</span> ` + Object.entries(byFam).sort((a, b) => b[1] - a[1])
     .map(([f, c]) => `<button type="button" class="famlink" data-onlyfam="${esc(f)}">${esc(f)} (${c})</button>`).join(" ") : "";
@@ -524,6 +588,8 @@ function renderResults() {
     em.innerHTML = `<p>We checked ${J.length.toLocaleString("en-GB")} live roles. None meets every rule. We never sneak in roles that break your rules.</p>` +
       (best.length ? `<p><b>Change one rule?</b></p><div class="actions">${best.map(([k, v, l, c]) =>
         `<button type="button" class="btn" data-relax="${k}" data-v="${v}">Use "${esc(l)}" (${c} job${c === 1 ? "" : "s"})</button>`).join("")}</div>` : `<p>Try a shorter job title.</p>`);
+    if (dbOn(DB)) { const c = J.filter(j => verdict(rules(j, F, false)) === "pass").length;
+      if (c) em.insertAdjacentHTML("beforeend", `<p>Your deal-breakers hide ${c} job${c === 1 ? "" : "s"} that match everything else.</p><div class="actions"><button type="button" class="btn" data-editdb="1">Change deal-breakers</button></div>`); }
   }
   $("#maybe").hidden = un.length === 0;
   $("#maybe-sum").textContent = `Might match, but details are missing (${un.length})`;
@@ -534,13 +600,13 @@ function renderResults() {
 $("#maybe").addEventListener("toggle", () => { if ($("#maybe").open && !$("#unknown").innerHTML) renderResults(); });
 $("#search").addEventListener("submit", e => {
   e.preventDefault();
-  F = readForm(); store.set("search_v2", F); SHOWN = 20; renderResults(); $("#savesearch-msg").hidden = true;
+  F = readForm(); DB = readDB(); store.set("search_v2", F); store.set("dealbreakers", DB); drawOptions(); SHOWN = 20; renderResults(); $("#savesearch-msg").hidden = true;
   $("#h-res").focus({ preventScroll: true });
   $("#h-res").scrollIntoView({ behavior: motionOK() ? "smooth" : "auto", block: "start" });
   say($("#h-res").textContent);
 });
-$("#search").addEventListener("input", () => { if (J.length) $("#dirty").hidden = JSON.stringify(readForm()) === JSON.stringify(F); });
-$("#search").addEventListener("change", () => { if (J.length) $("#dirty").hidden = JSON.stringify(readForm()) === JSON.stringify(F); });
+$("#search").addEventListener("input", () => { if (J.length) $("#dirty").hidden = formState() === appliedState(); });
+$("#search").addEventListener("change", () => { if (J.length) $("#dirty").hidden = formState() === appliedState(); });
 // Infinite scroll: more jobs load as you near the end of the list. The button stays for keyboard and screen reader users.
 function showMore(byKeyboard) {
   const n = LASTEX.length; if (SHOWN >= n) return;
@@ -560,6 +626,29 @@ $("#savesearch").addEventListener("click", () => {
   store.set("searches", searches); counts();
   const m = $("#savesearch-msg"); m.hidden = false; m.innerHTML = `Search saved. You will see new jobs for it in <a href="#saved">Saved jobs</a>.`; say("Search saved.");
 });
+
+/* ---------- Questions to ask the recruiter, built from what the advert leaves out ---------- */
+function askList(j) {
+  const q = [];
+  if (!ENG[j.engagement]) q.push("Is this a day-rate contract, fixed-term or permanent?");
+  if (!payText(j)) q.push(ENG[j.engagement] === "day" ? "What is the day rate, and is there room to move?" : "What is the pay?");
+  if (j.ir35 === "Not stated" && (ENG[j.engagement] === "day" || !ENG[j.engagement])) q.push("Is it inside or outside IR35? Has a Status Determination Statement (SDS) been issued?");
+  else if (j.ir35 === "Outside IR35") q.push("Can I see the Status Determination Statement (SDS) for this role?");
+  if (j.attendance === "Not stated" || j.attendance === "Hybrid") q.push("How many days a week in the office, and which office?");
+  if (!j.duration || j.duration === "Not stated") q.push("How long is the first contract, and is an extension likely?");
+  if (!j.start || j.start === "Not stated") q.push("When does it start, and how fast do they want to interview?");
+  if (j.agency && !j.employer) q.push("Who is the end client? Ask before you agree to be put forward.");
+  if (j.clr === "SC" || j.clr === "DV") q.push(`Do I need ${j.clr} clearance already, or will they sponsor it?`);
+  if (j.also.length) q.push(`It is also listed on ${j.also.slice(0, 2).join(" and ")}. Are you working with the client directly?`);
+  return q;
+}
+function askHTML(j, idp) {
+  const q = askList(j);
+  if (!q.length) return `<p>The advert states pay, IR35, office days, duration and start. Nothing obvious to chase.</p>`;
+  return `<p>The advert leaves these out. Ask before you spend time on an application.</p>
+    <ol class="ask" id="${idp}">${q.map(x => `<li>${esc(x)}</li>`).join("")}</ol>
+    <div class="actions"><button type="button" class="btn" data-copy="${idp}">Copy these questions</button></div>`;
+}
 
 /* ---------- One job ---------- */
 const DETAILS = {};
@@ -593,8 +682,9 @@ function renderJob(id) {
         <dt>Found on</dt><dd>${esc(j.sourceName)}${j.also.length ? `, also on ${esc(j.also.join(", "))}` : ""}</dd>
       </dl></section>
     <section class="box" aria-labelledby="h-against"><h2 id="h-against">Against your rules</h2>
-      <ul class="checks">${r.map(x => `<li class="${x.v}"><span class="vh">${x.v === "pass" ? "Meets" : x.v === "fail" ? "Does not meet" : "Not stated"}: </span>${esc(x.v === "unknown" ? "Not stated: " + x.miss : x.why)}</li>`).join("")}</ul></section>
+      <ul class="checks">${r.map(x => `<li class="${x.unstated ? "unknown" : x.v}"><span class="vh">${x.unstated ? "Not stated" : x.v === "pass" ? "Meets" : x.v === "fail" ? "Does not meet" : "Not stated"}: </span>${esc(x.v === "unknown" || x.unstated ? "Not stated: " + x.miss : x.why)}</li>`).join("")}</ul></section>
     ${j.flags.length ? `<p class="flag"><b>Check before you apply:</b> ${esc(j.flags.join(". "))}.</p>` : ""}
+    <section class="box" aria-labelledby="h-ask"><h2 id="h-ask">Ask the recruiter</h2>${askHTML(j, "ask-job")}</section>
     <section class="view" aria-labelledby="h-ad"><h2 id="h-ad" tabindex="-1">The advert</h2><p class="note muted" id="ad-note" hidden></p><div class="advert" id="advert">Loading the advert…</div></section>
     <section class="box" aria-labelledby="h-apply"><h2 id="h-apply">Ready to apply?</h2>
       <p>Applications go through ${esc(j.sourceName)}, so the recruiter gets your application directly.</p>
@@ -631,6 +721,7 @@ function panelHTML(j) {
       <dt>Posted</dt><dd>${esc(postedShort(j))}. We first found it ${esc(ukDate(j.first_detected))}.</dd>
     </dl>
     ${j.flags.length ? `<p class="flag"><b>Check before you apply:</b> ${esc(j.flags.join(". "))}.</p>` : ""}
+    <details class="src"><summary>Ask the recruiter (${askList(j).length} question${askList(j).length === 1 ? "" : "s"})</summary>${askHTML(j, "ask-" + j.id)}</details>
     <h4 id="ad-h-${j.id}">The advert</h4>
     <div class="advert" aria-labelledby="ad-h-${j.id}">Loading the advert…</div>
     <div class="actions"><a class="btn primary" href="${esc(j.url)}" target="_blank" rel="noopener">Apply on ${esc(j.sourceName)}<span class="vh"> (opens in a new tab)</span> ↗</a>
@@ -762,6 +853,13 @@ document.addEventListener("click", e => {
   }
   if (d.goto) { const t = document.getElementById(d.goto); t.scrollIntoView({ behavior: motionOK() ? "smooth" : "auto" }); t.focus({ preventScroll: true }); }
   if (d.onlyfam) { F.q = ""; F.fam = [d.onlyfam]; store.set("search_v2", F); SHOWN = 20; drawOptions(); renderResults(); $("#h-res").focus(); say(`Showing ${d.onlyfam}. ` + $("#h-res").textContent); }
+  if (d.copy) {
+    const t = [...document.getElementById(d.copy).children].map((li, i) => `${i + 1}. ${li.textContent}`).join("\n");
+    const done = () => { b.textContent = "Copied"; say("Questions copied."); setTimeout(() => b.textContent = "Copy these questions", 2500); };
+    if (navigator.clipboard) navigator.clipboard.writeText(t).then(done, () => say("Couldn't copy. Select the questions and copy them yourself."));
+    else say("Couldn't copy. Select the questions and copy them yourself.");
+  }
+  if (d.editdb) { $("#dbmore").open = true; $("#db-sum").focus(); $("#dbmore").scrollIntoView({ block: "start", behavior: motionOK() ? "smooth" : "auto" }); }
   if (d.relax) { F[d.relax] = d.v; store.set("search_v2", F); drawOptions(); renderResults(); $("#h-res").focus(); say("Rule changed. " + $("#h-res").textContent); }
   if (d.diary) { const open = b.getAttribute("aria-expanded") === "true"; b.setAttribute("aria-expanded", String(!open)); $("#slot-diary").innerHTML = open ? "" : diaryForm(BYID[d.diary]); if (!open) $("#d-type").focus(); }
   if (d.report) { const open = b.getAttribute("aria-expanded") === "true"; b.setAttribute("aria-expanded", String(!open)); $("#slot-report").innerHTML = open ? "" : reportForm(BYID[d.report]); if (!open) $("#r-field").focus(); }
@@ -798,6 +896,47 @@ document.addEventListener("change", e => {
   const s = e.target.closest("[data-stage]");
   if (s) { const x = saved.find(v => v.id === s.dataset.stage); x.stage = s.value; persist(); say(`Marked as ${s.value}.`); }
 });
+
+/* ---------- Five quick questions: set up the search one step at a time ---------- */
+const INTAKE = [
+  { k: "fam", q: "What kind of work do you do?", hint: "Pick any. Pick none to see every family.", opts: () => OPTS.fam, multi: true },
+  { k: "eng", q: "How do you want to be hired?", hint: "Pick any.", opts: () => OPTS.eng, multi: true },
+  { k: "where", q: "Where can you work?", opts: () => OPTS.where },
+  { k: "rate", q: "What is the lowest day rate you'd take?", hint: "Jobs that don't state a rate go to \"Might match\", never hidden.", opts: () => OPTS.rate },
+  { k: "db", q: "Any deal-breakers?", hint: "We hide a job only when the advert says so.", opts: () => OPTS.db, multi: true },
+];
+let IN = null, STEP = 0;
+function intakeStep() {
+  const s = INTAKE[STEP], cur = IN[s.k], type = s.multi ? "checkbox" : "radio";
+  $("#intake-body").innerHTML = `<fieldset class="step"><legend><span class="progress">Question ${STEP + 1} of ${INTAKE.length}</span><br><span id="in-q" tabindex="-1">${esc(s.q)}</span></legend>
+    ${s.hint ? `<span class="hint">${esc(s.hint)}</span>` : ""}
+    <div class="opts">${s.opts().map(([v, l]) => `<label class="opt"><input type="${type}" name="in-${s.k}" value="${esc(v)}"${(s.multi ? cur.includes(v) : cur === v) ? " checked" : ""}><span>${esc(l)}</span></label>`).join("")}</div>
+    <div class="actions">${STEP ? `<button type="button" class="btn" id="in-back">Back</button>` : ""}<button type="button" class="btn primary" id="in-next">${STEP === INTAKE.length - 1 ? "Show my jobs" : "Next"}</button><button type="button" class="btn quiet" id="in-cancel">Cancel</button></div></fieldset>`;
+  $("#in-q").focus(); say(`Question ${STEP + 1} of ${INTAKE.length}. ${s.q}`);
+}
+function intakeRead() { const s = INTAKE[STEP], v = $$(`input[name="in-${s.k}"]:checked`).map(i => i.value); IN[s.k] = s.multi ? v : (v[0] || IN[s.k]); }
+function intakeReset() {
+  $("#intake-body").innerHTML = `<p>One question at a time. We set up your search and your deal-breakers. You can change anything after.</p>
+    <div class="actions"><button type="button" class="btn primary" id="intake-go">Start the 5 questions</button><button type="button" class="btn quiet" id="intake-skip">No thanks, hide this</button></div>`;
+}
+$("#intake").hidden = store.get("intake_done", false);
+$("#intake").addEventListener("click", e => {
+  const id = (e.target.closest("button") || {}).id; if (!id) return;
+  if (id === "intake-go") { IN = { fam: clone(F.fam), eng: clone(F.eng), where: F.where, rate: F.rate, db: clone(DB.hide) }; STEP = 0; intakeStep(); }
+  if (id === "intake-skip" || id === "in-cancel") { store.set("intake_done", true); $("#intake").hidden = true; intakeReset(); $("#q").focus(); say("Hidden. You can run the 5 questions from the search form."); }
+  if (id === "in-back") { intakeRead(); STEP--; intakeStep(); }
+  if (id === "in-next") {
+    intakeRead();
+    if (STEP < INTAKE.length - 1) { STEP++; intakeStep(); return; }
+    F = Object.assign(clone(F), { q: "", fam: IN.fam, eng: IN.eng.length ? IN.eng : clone(DEFAULT.eng), where: IN.where, rate: IN.rate });
+    DB = Object.assign(clone(DB), { hide: IN.db });
+    store.set("search_v2", F); store.set("dealbreakers", DB); store.set("intake_done", true);
+    $("#intake").hidden = true; intakeReset(); drawOptions(); SHOWN = 20; renderResults();
+    $("#h-res").focus({ preventScroll: true }); $("#h-res").scrollIntoView({ block: "start", behavior: motionOK() ? "smooth" : "auto" });
+    say("Search set up. " + $("#h-res").textContent);
+  }
+});
+$("#intake-again").addEventListener("click", () => { $("#intake").hidden = false; intakeReset(); $("#intake").scrollIntoView({ block: "start" }); $("#h-intake").focus({ preventScroll: true }); });
 
 /* ---------- Load data ---------- */
 const getJSON = p => fetch(p, { cache: "no-store" }).then(r => { if (!r.ok) throw new Error(p + " " + r.status); return r.json(); });
