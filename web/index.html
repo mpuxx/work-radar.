@@ -66,28 +66,71 @@ nav.main :focus-visible { outline-color: var(--accent) }
 #textpanel .wrap { padding-block: 1rem 1.25rem; display: grid; gap: 1rem }
 #textpanel h2 { font-size: 1.2rem }
 
-h1 { font: 800 clamp(1.9rem, 6vw, 2.45rem)/1.08 var(--brand); letter-spacing: -.02em; margin: 0 }
+h1 { font: 800 clamp(1.45rem, 4.6vw, 1.9rem)/1.1 var(--brand); letter-spacing: -.02em; margin: 0 }
 h1 mark { background: var(--accent); color: var(--accent-ink); padding: 0 .12em; border-radius: 4px }
 h2 { font-size: 1.4rem; line-height: 1.25; margin: 0 }
 h3 { font-size: 1.2rem; line-height: 1.3; margin: 0 }
 main { padding-block: 1rem 3rem }
 .view { display: grid; gap: 1rem }
 .lede { font-size: 1rem; color: var(--muted) }
-.strip { list-style: none; margin: .35rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: .4rem }
-.strip li { border: 2px solid var(--ink); border-radius: 999px; padding: .1rem .7rem; font-size: .9rem; background: var(--card) }
+/* Hero: one quiet block. Typographic, no boxes, like a lab label. */
+.hero { display: grid; gap: .3rem }
+.strip { list-style: none; margin: .2rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0; font-size: .8rem; text-transform: uppercase; letter-spacing: .06em }
+.strip li + li::before { content: "/"; padding-inline: .5rem; color: var(--muted) }
 .strip b { font-weight: 700 }
 .hero-sub { margin-top: .4rem; font-size: 1rem }
-.status-line { margin-top: .35rem; font-size: .9rem; color: var(--muted) }
+.status-line { font-size: .85rem; color: var(--muted) }
 .found { font-size: .9rem; color: var(--muted) }
 
-/* Search form */
-form.search { background: var(--card); border: 2px solid var(--ink); border-radius: 16px; padding: 1rem; display: grid; gap: .8rem }
-@media (min-width: 40rem) {
-  form.search > fieldset, details.more fieldset { display: block }
-  form.search > fieldset legend, details.more fieldset legend { float: left; width: 8.5rem; padding-top: .55rem; margin: 0 }
-  form.search > fieldset .opts, details.more fieldset .opts { overflow: hidden }
-  details.more fieldset .hint { display: block; overflow: hidden }
+/* Search bar. Clinical and quiet: hairlines, small caps labels, one line of filters.
+   Sticks to the top while you scroll the results. Filters apply as you change them. */
+form.search { position: sticky; top: 0; z-index: 20; background: var(--card); border: 1px solid var(--ink); border-radius: 6px; padding: .6rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem }
+form.search.stuck { border-radius: 0; border-color: transparent }
+form.search.stuck::before { content: ""; position: absolute; z-index: -1; inset: -1px -100vmax; background: var(--card); border-bottom: 1px solid var(--ink); pointer-events: none }
+@media (max-height: 30rem) { form.search { position: static } }      /* landscape phones and high zoom: don't let the bar eat the screen */
+.qrow { display: flex; align-items: stretch; border: 1px solid var(--ink); border-radius: 4px; background: var(--paper) }
+.qrow:focus-within { outline: 3px solid var(--focus); outline-offset: 2px }
+.qlab { display: flex; align-items: center; padding-inline: .75rem; font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; border-right: 1px solid var(--line); white-space: nowrap }
+form.search input[type="search"] { border: 0; border-radius: 0 4px 4px 0; background: transparent; min-height: 44px; padding: .4rem .75rem; flex: 1; min-width: 0 }
+form.search input[type="search"]:focus-visible { outline: none }
+form.search input::placeholder { color: var(--muted); opacity: 1 }
+.chips { display: flex; flex-wrap: wrap; gap: .4rem; min-width: 0 }
+.chips .f { display: contents }
+.chip { position: relative; display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; padding: .25rem .75rem; border: 1px solid var(--ink); border-radius: 999px; background: var(--card); color: var(--ink); font-size: .85rem; cursor: pointer; white-space: nowrap }
+.chip .k { font-size: .7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted) }
+.chip .v { font-weight: 700 }
+.chip .v:empty { display: none }
+.chip::after { content: ""; width: .45em; height: .45em; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-25%) rotate(45deg); margin-left: .15rem }
+.chip[aria-expanded="true"]::after { transform: translateY(20%) rotate(225deg) }
+.chip.on { background: var(--ink); color: var(--paper) }
+.chip.on .k { color: var(--accent) }
+.chip[aria-expanded="true"] { box-shadow: inset 0 0 0 1px currentColor }
+.chip.reset { border-color: transparent; text-decoration: underline; text-underline-offset: .18em; font-weight: 700; padding-inline: .5rem }
+.chip.reset::after { display: none }
+.chip:hover .v, .chip.reset:hover { text-decoration: underline }
+/* Wide screens: the bar spans the header width, so every filter fits on one line. */
+@media (min-width: 66rem) { form.search { margin-inline: -7rem } }
+@media (pointer: fine) and (min-width: 40rem) { .chip { min-height: 2.25rem } form.search input[type="search"] { min-height: 2.6rem } }
+/* Phone: one swipeable row of filters, so the bar stays two lines tall. */
+@media (max-width: 40rem) {
+  .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -.6rem; padding-inline: .6rem; scroll-padding-inline: .6rem;
+    mask-image: linear-gradient(90deg, #000 85%, transparent) }
+  .chips::-webkit-scrollbar { display: none }
+  .chips:focus-within, .chips.end, .chips:has(.pop:not([hidden])) { mask-image: none }
 }
+/* Filter panels open under the bar, over the results, so nothing below jumps. */
+.pop { position: absolute; left: -1px; right: -1px; top: calc(100% - 1px); background: var(--card); border: 1px solid var(--ink); border-radius: 0 0 6px 6px;
+  padding: .9rem; display: grid; gap: .9rem; max-height: min(65vh, 30rem); overflow-y: auto; overscroll-behavior: contain; box-shadow: 0 18px 40px -18px rgba(0,0,0,.35); white-space: normal }
+form.search.stuck .pop { border-radius: 0 }
+.pop legend { font-size: .75rem; text-transform: uppercase; letter-spacing: .08em }
+.pop .opt span { border-width: 1px; font-size: .9rem }
+.popfoot { display: flex; align-items: center; justify-content: space-between; gap: .75rem; border-top: 1px solid var(--line); padding-top: .75rem; position: sticky; bottom: -.9rem; background: var(--card); padding-bottom: .1rem }
+.popcount { font-size: .9rem; font-weight: 700 }
+.popfoot .btn { min-height: 44px; border-width: 1px; border-radius: 4px; background: var(--ink); color: var(--paper) }
+.resbar { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .25rem 1rem }
+.resacts { display: flex; flex-wrap: wrap; gap: 0 1rem }
+.linkbtn { background: none; border: 0; padding: 0; min-height: 44px; color: var(--ink); text-decoration: underline; text-underline-offset: .18em; cursor: pointer; font-size: .85rem }
+@media (pointer: fine) { .linkbtn { min-height: 1.75rem } }
 .field { display: grid; gap: .35rem }
 .field > label, legend { font-weight: 700 }
 .hint { font-size: .9rem; color: var(--muted) }
@@ -122,8 +165,13 @@ details.more > div { display: grid; gap: 1rem }
 
 /* Results */
 .reshead { display: grid; gap: .35rem }
-.rules { font-size: .95rem; color: var(--muted) }
-.famlink { background: none; border: 0; padding: .1rem 0; margin-right: .5rem; min-height: 32px; color: var(--ink); text-decoration: underline; text-underline-offset: .18em; cursor: pointer; font-size: .95rem }
+.rules { font-size: .85rem; color: var(--muted) }
+#h-res { font-size: 1.15rem }
+/* Family shortcuts: one swipeable line, so the first job stays high on the page. */
+.fams { white-space: nowrap; overflow-x: auto; scrollbar-width: thin; font-size: .8rem; padding-bottom: .15rem }
+.fams .famlink { font-size: .8rem; min-height: 24px }
+@media (max-width: 40rem) { .strip, .h-more { display: none } .hero { gap: .15rem } .resacts .linkbtn { font-size: .8rem } #h-res { font-size: 1.05rem } }
+.famlink { background: none; border: 0; padding: .1rem 0; margin-right: .5rem; min-height: 28px; color: var(--ink); text-decoration: underline; text-underline-offset: .18em; cursor: pointer; font-size: .95rem }
 ol.cards { list-style: none; margin: 0; padding: 0; display: grid; gap: 1rem }
 .card { background: var(--card); border: 2px solid var(--ink); border-radius: 16px; padding: 1rem; display: grid; gap: .75rem; min-width: 0 }
 .card.maybe { border-style: dashed }
@@ -169,7 +217,10 @@ th, td { text-align: left; padding: .45rem .7rem; border-bottom: 1px solid var(-
 th { color: var(--muted) }
 caption { text-align: left; padding: .6rem .7rem; font-weight: 700 }
 
-.intake { border-color: var(--ink); background: var(--ink); color: var(--paper) }
+.intake { background: var(--ink); color: var(--paper); border-radius: 6px; padding: .6rem .9rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem 1rem }
+.intake > h2 { font-size: .95rem; font-family: var(--body) }
+.intake .btn { min-height: 44px; border-radius: 4px; padding-block: .3rem; font-size: .9rem }
+.intake:has(.step) { display: grid }
 .intake h2, .intake h3 { color: var(--accent) }
 .intake .btn.quiet { color: var(--paper) }
 .intake .opt span { color: var(--ink) }
@@ -225,66 +276,65 @@ footer .wrap { display: grid; gap: .5rem }
 
   <!-- FIND WORK -->
   <div class="view" id="v-find">
-    <div>
-      <h1 tabindex="-1"><span id="nsrc">180+</span> sources. <mark>One search.</mark> Hours back.</h1>
-      <p class="hero-sub">UK contract roles from all of these, in one list. Close the other 20 tabs.</p>
+    <div class="hero">
+      <h1 tabindex="-1"><span id="nsrc">180+</span> sources. <mark>One search.</mark><span class="h-more"> Hours back.</span></h1>
       <ul class="strip" id="strip" aria-label="Where these jobs come from"></ul>
       <p class="status-line" id="status">Loading the latest check…</p>
     </div>
 
-    <section class="box intake" id="intake" aria-labelledby="h-intake" hidden>
-      <h2 id="h-intake" tabindex="-1">New here? Five quick questions.</h2>
+    <section class="intake" id="intake" aria-labelledby="h-intake" hidden>
+      <h2 id="h-intake" tabindex="-1">New here? 5 quick questions set you up.</h2>
       <div id="intake-body">
-        <p>One question at a time. We set up your search and your deal-breakers. You can change anything after.</p>
-        <div class="actions"><button type="button" class="btn primary" id="intake-go">Start the 5 questions</button><button type="button" class="btn quiet" id="intake-skip">No thanks, hide this</button></div>
+        <div class="actions"><button type="button" class="btn primary" id="intake-go">Start<span class="vh"> the 5 questions</span></button><button type="button" class="btn quiet" id="intake-skip">No thanks<span class="vh">, hide this</span></button></div>
       </div>
     </section>
 
-    <form class="search" id="search" aria-labelledby="h-search" novalidate>
-      <h2 id="h-search" class="vh">Your search</h2>
-      <div class="field">
-        <label for="q">What work are you looking for?</label>
-        <input type="search" id="q" name="q" autocomplete="off" aria-describedby="q-hint">
-        <span class="hint" id="q-hint">Leave it empty to see every role in all 11 job families. Or type a title, like Business analyst.</span>
+    <!-- Search bar: results update as you type or tick. Each filter opens a small panel right after its button, so Tab order stays natural. -->
+    <form class="search" id="search" role="search" aria-labelledby="h-search" novalidate>
+      <h2 id="h-search" class="vh">Search and filters</h2>
+      <div class="qrow">
+        <label for="q" class="qlab">Role</label>
+        <input type="search" id="q" name="q" autocomplete="off" enterkeyhint="search" placeholder="e.g. Business analyst" aria-describedby="q-hint">
       </div>
-      <fieldset><legend>Contract type</legend><div class="opts" id="o-eng"></div></fieldset>
-      <fieldset><legend>Where</legend><div class="opts" id="o-where"></div></fieldset>
-      <fieldset><legend>Posted</legend><div class="opts" id="o-posted"></div></fieldset>
-      <fieldset><legend>Security clearance</legend><div class="opts" id="o-clr"></div></fieldset>
-      <details class="more" id="more">
-        <summary>More filters: day rate, IR35, whole job families</summary>
-        <div>
-          <fieldset><legend>Day rate</legend><div class="opts" id="o-rate"></div></fieldset>
-          <fieldset><legend>IR35</legend><div class="opts" id="o-ir35"></div></fieldset>
-          <fieldset><legend>Also include whole job families</legend><span class="hint">Every role in the family, whatever the exact title.</span><div class="opts" id="o-fam"></div></fieldset>
-        </div>
-      </details>
-      <details class="more" id="dbmore">
-        <summary id="db-sum">Deal-breakers: never show me these</summary>
-        <div>
-          <p class="hint">These apply to every search, including saved ones. We only hide a job when the advert says so. If it doesn't say, the job stays and is tagged "Not stated".</p>
-          <fieldset><legend>Hide jobs that are</legend><div class="opts" id="o-db"></div></fieldset>
-          <div class="field"><label for="db-words">Hide titles with these words</label>
-            <input type="text" id="db-words" autocomplete="off" aria-describedby="db-words-hint"><span class="hint" id="db-words-hint">Separate with commas, like: graduate, junior, gambling</span></div>
-          <div class="field"><label for="db-orgs">Hide these companies or agencies</label>
-            <input type="text" id="db-orgs" autocomplete="off" aria-describedby="db-orgs-hint"><span class="hint" id="db-orgs-hint">Separate with commas. Matches the employer or agency name.</span></div>
-        </div>
-      </details>
-      <p class="dirty" id="dirty" hidden>You changed your search. Press Find jobs to update the results.</p>
-      <div class="actions">
-        <button type="submit" class="btn primary big">Find jobs</button>
-        <button type="button" class="btn" id="savesearch">Save this search</button>
-        <button type="button" class="btn quiet" id="intake-again">Set up with 5 questions</button>
+      <p class="vh" id="q-hint">Results update as you type. Leave it empty to see every role in all 11 job families.</p>
+      <div class="chips" id="chips">
+        <div class="f"><button type="button" class="chip" data-pop="p-eng" aria-expanded="false" aria-controls="p-eng"><span class="k">Contract</span> <span class="v" id="s-eng"></span></button>
+          <div class="pop" id="p-eng" hidden><fieldset><legend>Contract type</legend><span class="hint">Pick any.</span><div class="opts" id="o-eng"></div></fieldset><div class="popfoot"><p class="popcount"></p><button type="button" class="btn" data-popdone>Done</button></div></div></div>
+        <div class="f"><button type="button" class="chip" data-pop="p-where" aria-expanded="false" aria-controls="p-where"><span class="k">Where</span> <span class="v" id="s-where"></span></button>
+          <div class="pop" id="p-where" hidden><fieldset><legend>Where</legend><div class="opts" id="o-where"></div></fieldset><div class="popfoot"><p class="popcount"></p><button type="button" class="btn" data-popdone>Done</button></div></div></div>
+        <div class="f"><button type="button" class="chip" data-pop="p-posted" aria-expanded="false" aria-controls="p-posted"><span class="k">Posted</span> <span class="v" id="s-posted"></span></button>
+          <div class="pop" id="p-posted" hidden><fieldset><legend>Posted</legend><div class="opts" id="o-posted"></div></fieldset><div class="popfoot"><p class="popcount"></p><button type="button" class="btn" data-popdone>Done</button></div></div></div>
+        <div class="f"><button type="button" class="chip" data-pop="p-clr" aria-expanded="false" aria-controls="p-clr"><span class="k">Clearance</span> <span class="v" id="s-clr"></span></button>
+          <div class="pop" id="p-clr" hidden><fieldset><legend>Security clearance</legend><div class="opts" id="o-clr"></div></fieldset><div class="popfoot"><p class="popcount"></p><button type="button" class="btn" data-popdone>Done</button></div></div></div>
+        <div class="f"><button type="button" class="chip" data-pop="p-more" aria-expanded="false" aria-controls="p-more"><span class="k">More</span><span class="vh"> filters: day rate, IR35, job families</span> <span class="v" id="s-more"></span></button>
+          <div class="pop" id="p-more" hidden>
+            <fieldset><legend>Day rate</legend><div class="opts" id="o-rate"></div></fieldset>
+            <fieldset><legend>IR35</legend><div class="opts" id="o-ir35"></div></fieldset>
+            <fieldset><legend>Also include whole job families</legend><span class="hint">Every role in the family, whatever the exact title.</span><div class="opts" id="o-fam"></div></fieldset>
+            <div class="popfoot"><p class="popcount"></p><button type="button" class="btn" data-popdone>Done</button></div></div></div>
+        <div class="f"><button type="button" class="chip" data-pop="p-db" id="db-sum" aria-expanded="false" aria-controls="p-db"><span class="k">Deal-breakers</span> <span class="v" id="s-db"></span></button>
+          <div class="pop" id="p-db" hidden>
+            <p class="hint">Never show me these, in every search. We only hide a job when the advert says so. If it doesn't say, the job stays and is tagged "Not stated".</p>
+            <fieldset><legend>Hide jobs that are</legend><div class="opts" id="o-db"></div></fieldset>
+            <div class="field"><label for="db-words">Hide titles with these words</label>
+              <input type="text" id="db-words" autocomplete="off" aria-describedby="db-words-hint"><span class="hint" id="db-words-hint">Separate with commas, like: graduate, junior, gambling</span></div>
+            <div class="field"><label for="db-orgs">Hide these companies or agencies</label>
+              <input type="text" id="db-orgs" autocomplete="off" aria-describedby="db-orgs-hint"><span class="hint" id="db-orgs-hint">Separate with commas. Matches the employer or agency name.</span></div>
+            <div class="popfoot"><p class="popcount"></p><button type="button" class="btn" data-popdone>Done</button></div></div></div>
+        <div class="f"><button type="button" class="chip reset" id="reset" hidden>Reset filters</button></div>
       </div>
-      <p class="note" id="savesearch-msg" hidden></p>
     </form>
 
     <section class="view" id="results" aria-labelledby="h-res">
       <div class="reshead">
-        <h2 id="h-res" tabindex="-1">Loading jobs…</h2>
-        <p class="rules" id="rules"></p>
+        <div class="resbar">
+          <h2 id="h-res" tabindex="-1">Loading jobs…</h2>
+          <div class="resacts"><button type="button" class="linkbtn" id="savesearch">Save this search</button><button type="button" class="linkbtn" id="intake-again">Set up with 5 questions</button></div>
+        </div>
+        <p class="note" id="savesearch-msg" hidden></p>
+        <p class="vh" id="rules"></p>
         <p class="rules" id="dbline" hidden></p>
-        <p class="rules" id="fams"></p>
+        <p class="rules fams" id="fams"></p>
       </div>
       <ol class="cards" id="exact"></ol>
       <div class="actions" id="morebox" hidden><button type="button" class="btn" id="showmore">Show 20 more jobs</button></div>
@@ -414,15 +464,25 @@ function drawOptions() {
     }).join("");
   }
   $("#q").value = F.q;
-  if (F.rate !== "any" || F.ir35 !== "any" || F.fam.length) $("#more").open = true;
   $("#db-words").value = DB.words; $("#db-orgs").value = DB.orgs;
-  const n = dbOn(DB); $("#db-sum").textContent = `Deal-breakers: never show me these${n ? ` (${n} on)` : ""}`;
+  updateChips();
+}
+// Short values shown on each filter button. A filled button means it narrows the list.
+const SHORT = { eng: { day: "Day rate", fixed: "Fixed-term", temp: "Temp", perm: "Perm" }, where: { remote: "Remote", hybrid: "Remote or hybrid", any: "Anywhere" },
+  posted: { 1: "24 hours", 3: "3 days", 7: "7 days", any: "Any time" }, clr: { any: "Any", need: "SC or DV only", none: "No SC or DV" } };
+function updateChips() {
+  const f = readForm(), db = readDB(), set = (k, v, on) => { $("#s-" + k).textContent = v; $(`[data-pop="p-${k}"]`).classList.toggle("on", on); };
+  set("eng", f.eng.length === 4 ? "Any" : !f.eng.length ? "None picked" : f.eng.length > 2 ? `${f.eng.length} types` : f.eng.map(v => SHORT.eng[v]).join(", "),
+    f.eng.join() !== DEFAULT.eng.join());
+  for (const k of ["where", "posted", "clr"]) set(k, SHORT[k][f[k]], f[k] !== DEFAULT[k]);
+  const m = (f.rate !== "any") + (f.ir35 !== "any") + f.fam.length;
+  set("more", m ? String(m) : "", m > 0);
+  const n = dbOn(db); set("db", n ? `${n} on` : "", n > 0);
+  $("#reset").hidden = Object.keys(DEFAULT).every(k => JSON.stringify(f[k]) === JSON.stringify(DEFAULT[k]));
 }
 function readDB() {
   return { hide: $$('input[name="f-db"]:checked').map(i => i.value), words: $("#db-words").value.trim(), orgs: $("#db-orgs").value.trim() };
 }
-const formState = () => JSON.stringify([readForm(), readDB()]);
-const appliedState = () => JSON.stringify([F, DB]);
 function readForm() {
   const f = { q: $("#q").value.trim() };
   for (const k of ["eng", "fam"]) f[k] = $$(`input[name="f-${k}"]:checked`).map(i => i.value);
@@ -595,18 +655,60 @@ function renderResults() {
   $("#maybe-sum").textContent = `Might match, but details are missing (${un.length})`;
   $("#unknown").innerHTML = $("#maybe").open ? un.slice(0, 40).map(card).join("") + (un.length > 40 ? `<li class="muted">Showing 40 of ${un.length}. Add more rules to narrow these down.</li>` : "") : "";
   $("#uptodate").hidden = n > SHOWN;
-  $("#dirty").hidden = true;
+  const pc = n === 0 ? "No jobs match" : `Showing ${n.toLocaleString("en-GB")} job${n === 1 ? "" : "s"}`;
+  $$(".popcount").forEach(p => p.textContent = pc);
 }
 $("#maybe").addEventListener("toggle", () => { if ($("#maybe").open && !$("#unknown").innerHTML) renderResults(); });
+// Instant results: ticks and choices apply at once, typing applies after a short pause. Focus never moves.
+// The count is announced once you stop changing things, so screen readers aren't flooded.
+let applyT, sayT;
+function applyNow() {
+  clearTimeout(applyT);
+  F = readForm(); DB = readDB(); store.set("search_v2", F); store.set("dealbreakers", DB); updateChips();
+  if (!J.length) return;
+  SHOWN = 20; renderResults(); $("#savesearch-msg").hidden = true;
+  if ($("#results").getBoundingClientRect().top < 0) $("#results").scrollIntoView({ block: "start" });   // back to the top of the new list
+  clearTimeout(sayT); sayT = setTimeout(() => say($("#h-res").textContent), 900);
+}
 $("#search").addEventListener("submit", e => {
-  e.preventDefault();
-  F = readForm(); DB = readDB(); store.set("search_v2", F); store.set("dealbreakers", DB); drawOptions(); SHOWN = 20; renderResults(); $("#savesearch-msg").hidden = true;
+  e.preventDefault(); applyNow(); closePops();
   $("#h-res").focus({ preventScroll: true });
   $("#h-res").scrollIntoView({ behavior: motionOK() ? "smooth" : "auto", block: "start" });
-  say($("#h-res").textContent);
+  clearTimeout(sayT); say($("#h-res").textContent);
 });
-$("#search").addEventListener("input", () => { if (J.length) $("#dirty").hidden = formState() === appliedState(); });
-$("#search").addEventListener("change", () => { if (J.length) $("#dirty").hidden = formState() === appliedState(); });
+$("#search").addEventListener("change", e => { if (e.target.matches('input[type="radio"], input[type="checkbox"]')) applyNow(); });
+$("#search").addEventListener("input", e => { if (e.target.matches('input[type="search"], input[type="text"]')) { clearTimeout(applyT); applyT = setTimeout(applyNow, 250); } });
+// Filter panels: one open at a time. Esc or Done closes and puts you back on the button. Clicking outside closes.
+function closePops(except) {
+  $$("#search .pop").forEach(p => { if (p.id !== except && !p.hidden) { p.hidden = true; $(`[data-pop="${p.id}"]`).setAttribute("aria-expanded", "false"); } });
+}
+$("#chips").addEventListener("click", e => {
+  const c = e.target.closest("[data-pop]"), done = e.target.closest("[data-popdone]");
+  if (c) { const p = $("#" + c.dataset.pop), open = p.hidden; closePops(p.id); p.hidden = !open; c.setAttribute("aria-expanded", String(open));
+    if (open) c.scrollIntoView({ block: "nearest", inline: "nearest" }); }
+  if (done) { const p = done.closest(".pop"); closePops(); $(`[data-pop="${p.id}"]`).focus(); }
+  if (e.target.closest("#reset")) {
+    F = clone(DEFAULT); store.set("search_v2", F); drawOptions(); closePops(); SHOWN = 20; renderResults(); $("#q").focus(); say("Filters reset. " + $("#h-res").textContent);
+  }
+});
+$("#search").addEventListener("keydown", e => {
+  if (e.key !== "Escape") return;
+  const p = $$("#search .pop").find(x => !x.hidden); if (!p) return;
+  e.preventDefault(); closePops(); $(`[data-pop="${p.id}"]`).focus();
+});
+document.addEventListener("click", e => { if (!e.target.closest("#search")) closePops(); });
+document.addEventListener("focusin", e => { if (!e.target.closest("#search")) closePops(); });
+$("#chips").addEventListener("scroll", () => { const c = $("#chips"); c.classList.toggle("end", c.scrollLeft + c.clientWidth >= c.scrollWidth - 4); }, { passive: true });
+// Sticky bar: square it off when it sticks, and keep focused things from hiding under it.
+let stuckF;
+addEventListener("scroll", () => { cancelAnimationFrame(stuckF); stuckF = requestAnimationFrame(() => {
+  const f = $("#search"); f.classList.toggle("stuck", getComputedStyle(f).position === "sticky" && f.getBoundingClientRect().top < 1 && scrollY > 0); }); }, { passive: true });
+function stickPad() {
+  const f = $("#search"), sticky = getComputedStyle(f).position === "sticky" && current === "find";
+  document.documentElement.style.scrollPaddingTop = sticky ? (f.offsetHeight + 12) + "px" : "";
+}
+if ("ResizeObserver" in window) new ResizeObserver(stickPad).observe($("#search"));
+addEventListener("resize", stickPad);
 // Infinite scroll: more jobs load as you near the end of the list. The button stays for keyboard and screen reader users.
 function showMore(byKeyboard) {
   const n = LASTEX.length; if (SHOWN >= n) return;
@@ -832,7 +934,7 @@ function route(first) {
     if (!first) { const t = $("#v-" + v + " h1"); if (t) t.focus({ preventScroll: true }); }
   }
   if (!first && v !== "find") { const t = $("#v-" + v + " h1"); if (t) say(t.textContent); }
-  current = v;
+  current = v; stickPad();
 }
 addEventListener("hashchange", () => route(false));
 let st; addEventListener("scroll", () => { clearTimeout(st); st = setTimeout(() => { if (current === "find") store.set("scroll", scrollY); }, 300); }, { passive: true });
@@ -859,7 +961,7 @@ document.addEventListener("click", e => {
     if (navigator.clipboard) navigator.clipboard.writeText(t).then(done, () => say("Couldn't copy. Select the questions and copy them yourself."));
     else say("Couldn't copy. Select the questions and copy them yourself.");
   }
-  if (d.editdb) { $("#dbmore").open = true; $("#db-sum").focus(); $("#dbmore").scrollIntoView({ block: "start", behavior: motionOK() ? "smooth" : "auto" }); }
+  if (d.editdb) { e.stopPropagation(); closePops("p-db"); $("#p-db").hidden = false; $("#db-sum").setAttribute("aria-expanded", "true"); $("#db-words").focus(); }
   if (d.relax) { F[d.relax] = d.v; store.set("search_v2", F); drawOptions(); renderResults(); $("#h-res").focus(); say("Rule changed. " + $("#h-res").textContent); }
   if (d.diary) { const open = b.getAttribute("aria-expanded") === "true"; b.setAttribute("aria-expanded", String(!open)); $("#slot-diary").innerHTML = open ? "" : diaryForm(BYID[d.diary]); if (!open) $("#d-type").focus(); }
   if (d.report) { const open = b.getAttribute("aria-expanded") === "true"; b.setAttribute("aria-expanded", String(!open)); $("#slot-report").innerHTML = open ? "" : reportForm(BYID[d.report]); if (!open) $("#r-field").focus(); }
@@ -916,8 +1018,7 @@ function intakeStep() {
 }
 function intakeRead() { const s = INTAKE[STEP], v = $$(`input[name="in-${s.k}"]:checked`).map(i => i.value); IN[s.k] = s.multi ? v : (v[0] || IN[s.k]); }
 function intakeReset() {
-  $("#intake-body").innerHTML = `<p>One question at a time. We set up your search and your deal-breakers. You can change anything after.</p>
-    <div class="actions"><button type="button" class="btn primary" id="intake-go">Start the 5 questions</button><button type="button" class="btn quiet" id="intake-skip">No thanks, hide this</button></div>`;
+  $("#intake-body").innerHTML = `<div class="actions"><button type="button" class="btn primary" id="intake-go">Start<span class="vh"> the 5 questions</span></button><button type="button" class="btn quiet" id="intake-skip">No thanks<span class="vh">, hide this</span></button></div>`;
 }
 $("#intake").hidden = store.get("intake_done", false);
 $("#intake").addEventListener("click", e => {
