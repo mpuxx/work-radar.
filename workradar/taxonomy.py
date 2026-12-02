@@ -7,17 +7,18 @@ A title belongs to the first family whose term it contains, so put specific fami
 import re
 
 FAMILIES = [
+    # Business analysis comes first: "AI Business Analyst", "Salesforce BA" and "Business/Data Analyst" are BA roles.
+    ("Business analysis", [
+        "business analyst", "technical business analyst", "business systems analyst", "business process analyst",
+        "requirements analyst", "process analyst", "functional analyst", "systems analyst", "data business analyst",
+        "business analysis", "product analyst",
+    ]),
     ("AI & automation", [
         "AI engineer", "AI product manager", "AI consultant", "AI strategist", "AI lead", "head of AI", "AI transformation",
         "AI governance", "AI ethics", "AI adoption", "AI specialist", "AI solutions", "generative AI", "GenAI", "LLM",
         "prompt engineer", "conversational designer", "conversation designer", "conversational AI", "chatbot", "machine learning",
         "ML engineer", "MLOps", "applied scientist", "automation engineer", "automation lead", "intelligent automation", "RPA",
         "Power Automate", "UiPath", "Copilot", "AI",
-    ]),
-    ("Business analysis", [
-        "business analyst", "technical business analyst", "business systems analyst", "business process analyst",
-        "requirements analyst", "process analyst", "functional analyst", "systems analyst", "data business analyst",
-        "business analysis", "product analyst",
     ]),
     ("Delivery & agile", [
         "delivery manager", "delivery lead", "head of delivery", "agile delivery", "scrum master", "agile coach", "agile lead",
@@ -79,6 +80,17 @@ def _rx(term):
 
 GENERIC = {"AI", "GenAI", "generative AI", "LLM", "machine learning", "Copilot", "automation engineer", "chatbot"}
 TERM_RX = [(fam, term, _rx(term)) for fam, terms in FAMILIES for term in terms]
+
+# Extra Business analysis patterns that a plain phrase can't express:
+#  - "Business & Data Analyst", "Business/Systems Analyst", "Business Change Analyst", "Business Solutions Analyst"
+#    (not "Business Intelligence Analyst" or "Business Operations Analyst": those are data / ops roles)
+#  - "BA" as a word in capitals: "Senior BA", "Salesforce BA", "BA - Contract" (never "BA (Hons)")
+_BA_MID = r"(?:data|systems?|process|change|solutions?|project|technical|functional|digital|IT|requirements|product|applications?|transformation)"
+BA_EXTRA = [
+    ("business analyst", re.compile(r"(?<![A-Za-z0-9])business(?:\s*(?:&|and|/|,|\+)\s*|\s+)(?:" + _BA_MID + r"\s*(?:&|and|/|,|\+)?\s*){1,2}analysts?(?![A-Za-z0-9])", re.I)),
+    ("business analyst", re.compile(r"(?<![A-Za-z0-9&])BAs?(?![A-Za-z0-9&])(?!\s*\(?\s*Hons)")),
+    ("requirements analyst", re.compile(r"(?<![A-Za-z0-9])requirements\s+(?:engineer|manager|lead)(?![A-Za-z0-9])", re.I)),
+]
 FAMILY_NAMES = [f for f, _ in FAMILIES]
 ALL_TERMS = [t for _, terms in FAMILIES for t in terms]
 
@@ -92,6 +104,10 @@ def classify(title):
     """(family, term) for a title, or (None, None). Longest matching term wins within the first family that matches."""
     if not title:
         return None, None
+    for term, rx in BA_EXTRA:
+        if rx.search(title):
+            hits = [t for f, t, r in TERM_RX if f == "Business analysis" and r.search(title)]
+            return "Business analysis", max(hits, key=len) if hits else term
     for generic_pass in (False, True):  # broad terms ("AI", "machine learning") only decide when nothing more specific matches
         for fam, terms in FAMILIES:
             hits = [t for f, t, rx in TERM_RX if f == fam and (t in GENERIC) == generic_pass and rx.search(title)]
@@ -107,3 +123,28 @@ def batch(terms, size, slot):
     n = max(1, (len(terms) + size - 1) // size)
     i = slot % n
     return terms[i * size:(i + 1) * size]
+
+
+# Business analysis is the owner's priority: these are searched on every job-board run (with extra pages), before the
+# rotating batch of all other terms. Title matching above still decides what is kept.
+BA_PRIORITY = [
+    "business analyst", "BA", "business analysis", "digital business analyst", "AI business analyst", "senior business analyst",
+    "lead business analyst", "technical business analyst", "data business analyst", "business systems analyst",
+    "business process analyst", "systems analyst", "requirements analyst", "functional analyst", "process analyst",
+    "agile business analyst", "product analyst", "business change analyst", "CRM business analyst", "Salesforce business analyst",
+    "ERP business analyst", "SAP business analyst", "Dynamics business analyst", "ServiceNow business analyst",
+    "data migration business analyst", "regulatory business analyst", "finance business analyst", "insurance business analyst",
+    "payments business analyst", "public sector business analyst", "NHS business analyst", "GDS business analyst",
+]
+BA_CORE = 12   # the first 12 are searched every run; the narrower ones after them rotate a few per run
+
+
+def ba_terms(slot, extra=5):
+    """BA queries for this run: the core terms plus a rotating handful of the narrower ones."""
+    return BA_PRIORITY[:BA_CORE] + batch(BA_PRIORITY[BA_CORE:], extra, slot)
+
+
+# How many result pages to read per board query for the broadest BA terms (others get one page).
+BA_PAGES = {"business analyst": 10, "BA": 4, "business analysis": 3, "senior business analyst": 3, "systems analyst": 3,
+            "digital business analyst": 2, "AI business analyst": 2, "technical business analyst": 2, "business systems analyst": 2,
+            "lead business analyst": 2, "process analyst": 2}

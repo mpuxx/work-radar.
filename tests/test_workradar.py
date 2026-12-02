@@ -318,6 +318,54 @@ class NewFeeds(unittest.TestCase):
                                                                           "publicDescription": "<p>Day rate</p>", "dateLastPublished": 1764300000000}]})
         self.assertEqual((b[0]["job_url"], b[0]["agency_name"]), ("https://jobs.ag.com/#/jobs/5", "Ag"))
 
+    def test_25_business_analyst_titles(self):
+        from workradar.taxonomy import classify
+        from workradar.extract import family_of
+        for t in ("Senior BA - SAP", "Salesforce BA", "Business/Data Analyst", "Business & Data Analyst", "Digital Business Analyst - AI Solutions",
+                  "Business Analyst (AI Transformation)", "Business Change Analyst", "Requirements Engineer", "Product Owner / Business Analyst",
+                  "Business Analyst - National Highways", "Sales Operations Business Analyst"):
+            self.assertEqual(family_of(t), "Business analysis", t)
+        for t in ("Business Intelligence Analyst", "BA (Hons) Design Tutor", "BAE Systems Project Manager", "Graduate Business Analyst",
+                  "Business Analyst Recruiter"):
+            self.assertNotEqual(family_of(t), "Business analysis", t)
+        self.assertIsNone(family_of("Construction Project Manager"))               # sector words still rule out other families
+
+    def test_26_reed_pages_business_analyst(self):
+        from unittest import mock
+        from workradar import connectors
+        calls = []
+
+        def get(url, **k):
+            calls.append(url)
+            if "/jobs/" in url:
+                return {}
+            skip = int(url.split("resultsToSkip=")[1].split("&")[0])
+            ba = "keywords=business+analyst&" in url and "contract=true" in url
+            n = 100 if ba and skip < 300 else 0
+            return {"totalResults": 300 if ba else 0, "results": [
+                {"jobId": skip + i, "jobTitle": "Business Analyst", "date": "01/12/2026", "locationName": "Leeds",
+                 "jobUrl": f"https://www.reed.co.uk/jobs/{skip + i}"} for i in range(n)]}
+        with mock.patch.dict(os.environ, {"REED_API_KEY": "x"}):
+            jobs = connectors.reed({"_details": 0}, get=get)
+        ba_contract = [u for u in calls if "keywords=business+analyst&" in u and "contract=true" in u]
+        self.assertEqual(len(ba_contract), 3)                                    # paged to the end, then stopped
+        self.assertEqual(len(jobs), 300)
+        self.assertTrue(calls[0].startswith("https://www.reed.co.uk/api/1.0/search?keywords=business+analyst&"))  # BA searched first
+
+
+class KeyedBoards(Base):
+    def test_27_adzuna_switches_on_with_key(self):
+        self.db.execute("INSERT INTO organisations(org_id,name,kind) VALUES('adzuna','Adzuna','job_board')")
+        self.db.execute("INSERT INTO sources(source_id,org_id,connector,board_id,status,check_interval_min) VALUES('adzuna:gb','adzuna','adzuna','gb','rejected',120)")
+        from unittest import mock
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("ADZUNA_APP_ID", None)
+            collector.activate_keyed(self.db)
+            self.assertEqual(self.db.execute("SELECT status FROM sources WHERE source_id='adzuna:gb'").fetchone()[0], "rejected")
+        with mock.patch.dict(os.environ, {"ADZUNA_APP_ID": "a", "ADZUNA_API_KEY": "b"}):
+            collector.activate_keyed(self.db)
+        self.assertEqual(self.db.execute("SELECT status FROM sources WHERE source_id='adzuna:gb'").fetchone()[0], "active")
+
 
 if __name__ == "__main__":
     unittest.main()
