@@ -10,6 +10,14 @@ How they are used:
 - **Job-board queries:** 219 of the terms are sent to Reed (30 per 2-hourly run, full sweep about every 16 hours) and Jooble (22 per 6-hourly run, 88 of its 100 daily requests, full sweep about every 2.5 days).
 - **In the app:** pick a job title, or tick whole families under “Or whole families”.
 
+## Core areas and Design ops (owner's ask, 2 Dec 2026)
+
+- **Core areas:** Business analysis, Design ops, AI & automation, Media & broadcast, Delivery & agile (Scrum), Digital. Job boards (Reed, Jooble, Adzuna) now search **only** these (`CORE_FAMILIES` in `workradar/taxonomy.py`). Other families still match titles from employer and agency feeds.
+- **Design ops** is its own family (DesignOps, design operations, design program/project manager, design producer, creative operations, ResearchOps, design systems lead…), checked before Delivery.
+- **Europe:** Design ops roles in Europe (Paris, Berlin, Amsterdam… or "Remote - Europe") are shown; other roles outside the UK are not. 35 design-led European employers added to discovery (`europe_design: true`), activated even with no UK roles.
+- Reed and Jooble search Design ops terms every run; Adzuna (when its key is set) also searches Design ops in one EU country per run.
+- **Media & broadcast** is a new family (broadcast, playout, OTT, media asset management, media supply chain, rights, newsroom…).
+
 ## Business analysis comes first (owner's priority, 2 Dec 2026)
 
 - Business analysis is checked **before** every other family, so "AI Business Analyst", "Salesforce BA" and "Product Owner / Business Analyst" count as Business analysis.
