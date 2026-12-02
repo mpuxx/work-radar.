@@ -16,6 +16,16 @@ UK_RX = re.compile(r"\b(london|manchester|edinburgh|glasgow|bristol|leeds|birmin
 NON_UK_RX = re.compile(r"\b(united states|usa|u\.s\.|canada|india|germany|france|spain|ireland|dublin|netherlands|amsterdam|"
                        r"poland|portugal|singapore|australia|new york|san francisco|toronto|berlin|paris|madrid|lisbon)\b", re.I)
 
+# Europe (for Design ops, which the owner wants UK and Europe-wide, remote or on site)
+EUROPE_RX = re.compile(r"\b(europe|european|emea|\beu\b|france|paris|lyon|marseille|lille|toulouse|nantes|bordeaux|germany|berlin|munich|"
+                       r"m[uü]nchen|hamburg|frankfurt|cologne|k[oö]ln|d[uü]sseldorf|stuttgart|netherlands|amsterdam|rotterdam|utrecht|the hague|"
+                       r"eindhoven|ireland|dublin|cork|spain|madrid|barcelona|valencia|portugal|lisbon|porto|italy|milan|rome|turin|belgium|"
+                       r"brussels|antwerp|ghent|sweden|stockholm|gothenburg|malm[oö]|denmark|copenhagen|aarhus|norway|oslo|finland|helsinki|"
+                       r"poland|warsaw|krak[oó]w|wroc[lł]aw|gda[nń]sk|austria|vienna|wien|switzerland|z[uü]rich|geneva|basel|lausanne|czech|"
+                       r"prague|estonia|tallinn|lithuania|vilnius|latvia|riga|greece|athens|romania|bucharest|hungary|budapest|luxembourg|"
+                       r"croatia|zagreb|slovenia|ljubljana|bulgaria|sofia|serbia|belgrade|iceland|reykjavik|malta|cyprus)\b", re.I)
+EUROPE_FAMILIES = {"Design ops"}
+
 FAMILIES = [
     ("Business analysis", r"business analyst|business analysis|\bBA\b|requirements analyst|process analyst|systems analyst|"
                           r"functional analyst|business systems analyst|technical analyst"),

@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 
 from . import db as D
-from .extract import clearance
+from .extract import EUROPE_FAMILIES, EUROPE_RX, clearance
 from .taxonomy import classify
 
 OLD_FAMILY = {"AI, automation & transformation": "AI & automation", "Delivery & programme": "Delivery & agile"}
@@ -25,10 +25,14 @@ def jobs(db, days=30):
     rows = db.execute(f"""SELECT {','.join('j.' + f for f in JOB_FIELDS)}, s.connector, o.kind AS source_kind FROM jobs j
                           JOIN sources s USING(source_id) JOIN organisations o ON o.org_id=s.org_id
                           WHERE j.is_fixture=0 AND (j.listing_status='listed' OR j.last_observed_at > ?)
-                          AND j.country_eligibility != 'Outside UK' ORDER BY j.first_detected_at DESC""", (since,)).fetchall()
+                          ORDER BY j.first_detected_at DESC""", (since,)).fetchall()
     out = []
     for r in rows:
         d = dict(r)
+        if d["country_eligibility"] == "Outside UK":
+            # Outside the UK only Design ops roles in Europe are shown (UK and Europe-wide, the owner's ask on 2 Dec 2026)
+            if classify(d["title"])[0] not in EUROPE_FAMILIES or not EUROPE_RX.search(d["location"] or ""):
+                continue
         for k in ("provenance", "issues", "skills"):
             d[k] = json.loads(d[k] or "null")
         d["clearance"] = clearance(d["title"], d["description"])

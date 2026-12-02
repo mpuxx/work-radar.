@@ -352,6 +352,17 @@ class NewFeeds(unittest.TestCase):
         self.assertEqual(len(jobs), 300)
         self.assertTrue(calls[0].startswith("https://www.reed.co.uk/api/1.0/search?keywords=business+analyst&"))  # BA searched first
 
+    def test_28_design_ops_and_europe(self):
+        from workradar.taxonomy import classify, SEARCH_TERMS
+        from workradar.extract import EUROPE_RX
+        for t in ("Design Operations Manager", "DesignOps Lead", "Design Program Manager", "Head of Design Operations", "ResearchOps Lead"):
+            self.assertEqual(classify(t)[0], "Design ops", t)
+        self.assertEqual(classify("Broadcast Project Manager")[0], "Media & broadcast")
+        self.assertNotEqual(classify("Social Media Manager")[0], "Media & broadcast")
+        self.assertTrue(EUROPE_RX.search("Paris, France") and EUROPE_RX.search("Remote - Europe"))
+        self.assertNotIn("data scientist", SEARCH_TERMS)                         # job boards search only the core areas
+        self.assertIn("design operations", SEARCH_TERMS)
+
 
 class KeyedBoards(Base):
     def test_27_adzuna_switches_on_with_key(self):
