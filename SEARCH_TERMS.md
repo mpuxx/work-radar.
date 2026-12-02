@@ -10,6 +10,13 @@ How they are used:
 - **Job-board queries:** 219 of the terms are sent to Reed (30 per 2-hourly run, full sweep about every 16 hours) and Jooble (22 per 6-hourly run, 88 of its 100 daily requests, full sweep about every 2.5 days).
 - **In the app:** pick a job title, or tick whole families under “Or whole families”.
 
+## Business analysis comes first (owner's priority, 2 Dec 2026)
+
+- Business analysis is checked **before** every other family, so "AI Business Analyst", "Salesforce BA" and "Product Owner / Business Analyst" count as Business analysis.
+- Extra title patterns: "BA" in capitals ("Senior BA", "BA - Contract", never "BA (Hons)"), "Business & Data Analyst", "Business/Systems Analyst", "Business Change / Solutions / Project Analyst", "Requirements Engineer/Manager". "Business Intelligence Analyst" stays Data.
+- Sector words (construction, highways, estates, sales…) no longer hide a Business Analyst title; role words (graduate, intern, recruiter…) still do.
+- **Every** job-board run searches BA first: Reed 12 core BA terms + 5 rotating narrower ones (contract and temp, up to 10 pages of 100 for "business analyst"); Jooble 8 of its 22 requests; Adzuna 12 of its 20 (when its key is set). List: `BA_PRIORITY` in `workradar/taxonomy.py`.
+
 ## AI & automation (32)
 
 AI engineer, AI product manager, AI consultant, AI strategist, AI lead, head of AI, AI transformation, AI governance, AI ethics, AI adoption, AI specialist, AI solutions, generative AI, GenAI, LLM, prompt engineer, conversational designer, conversation designer, conversational AI, chatbot, machine learning, ML engineer, MLOps, applied scientist, automation engineer, automation lead, intelligent automation, RPA, Power Automate, UiPath, Copilot, AI

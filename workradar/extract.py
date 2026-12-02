@@ -30,11 +30,25 @@ FAMILIES = [
                                         r"process improvement|continuous improvement|operational excellence|adoption|data scien"),
 ]
 FAMILY_RX = [(n, re.compile(p, re.I)) for n, p in FAMILIES]
-EXCLUDE_RX = re.compile(r"\bintern\b|internship|graduate|apprentice|recruiter\b|talent acquisition|account executive|sales development|"
-                        r"sales executive|sales manager|business development|account manager|account director|key account|construction|civil engineer|mechanical|"
-                        r"electrical engineer|building services|\bM&E\b|fit[- ]out|refurbishment|groundworks|highways|surveyor|facilities manag|"
-                        r"site manager|estates|housing officer|social worker|care assistant|\bsales\b|counsel\b|paralegal|solicitor|"
-                        r"\bSDR\b|\bBDR\b|legal counsel|nurse|teacher|driver|tutor|warehouse|chef|cleaner|electrician", re.I)
+# Not our kind of role, whatever the title says (juniors, recruiters, sales jobs, other professions).
+ROLE_EXCLUDE_RX = re.compile(r"\bintern\b|internship|graduate|apprentice|recruiter\b|talent acquisition|account executive|sales development|"
+                             r"sales executive|sales manager|account director|social worker|care assistant|counsel\b|paralegal|solicitor|"
+                             r"\bSDR\b|\bBDR\b|legal counsel|nurse|teacher|driver|tutor|warehouse|chef|cleaner|electrician", re.I)
+# Sector words: they rule out loose matches ("Construction Project Manager"), but a Business Analyst in construction,
+# highways, estates or sales operations is still a Business Analyst, so they don't apply to that family.
+SECTOR_EXCLUDE_RX = re.compile(r"business development|account manager|key account|construction|civil engineer|mechanical|"
+                               r"electrical engineer|building services|\bM&E\b|fit[- ]out|refurbishment|groundworks|highways|surveyor|facilities manag|"
+                               r"site manager|estates|housing officer|\bsales\b", re.I)
+EXCLUDE_RX = re.compile(ROLE_EXCLUDE_RX.pattern + "|" + SECTOR_EXCLUDE_RX.pattern, re.I)
+
+
+def excluded(title):
+    if not title or ROLE_EXCLUDE_RX.search(title):
+        return True
+    if SECTOR_EXCLUDE_RX.search(title):
+        from .taxonomy import classify
+        return classify(title)[0] != "Business analysis"
+    return False
 
 SKILLS = ["requirements", "user stories", "process mapping", "BPMN", "stakeholder", "Jira", "Confluence", "Agile", "Scrum", "SAFe",
           "SQL", "Power BI", "Tableau", "Visio", "Salesforce", "SAP", "Workday", "ServiceNow", "Dynamics", "CRM", "ERP",
@@ -57,7 +71,7 @@ def strip_html(s):
 
 def family_of(title):
     """Role family from the job title, using the published taxonomy (taxonomy.py / SEARCH_TERMS.md)."""
-    if not title or EXCLUDE_RX.search(title):
+    if excluded(title):
         return None
     from .taxonomy import classify
     return classify(title)[0]

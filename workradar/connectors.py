@@ -342,7 +342,7 @@ def xmlfeed(src, get=None):
 
 
 # ---------------- job boards with keys (agencies advertise here) ----------------
-from .taxonomy import SEARCH_TERMS as SEARCHES, batch as _batch
+from .taxonomy import SEARCH_TERMS as SEARCHES, BA_PRIORITY, BA_PAGES, BA_CORE, ba_terms, batch as _batch
 
 
 def _slot(hours):
@@ -372,17 +372,35 @@ def reed(src, get=http.get_json, detail_cache=None):
     _need(k, "reed: REED_API_KEY not set")
     auth = {"Authorization": "Basic " + base64.b64encode(f"{k}:".encode()).decode()}
     found, kind = {}, {}
-    # ~219 terms, 45 per 2-hourly run: a full sweep about every 10 h. Each term is searched as contract, temporary and permanent,
-    # so the job type comes from Reed's own filter even when the advert text doesn't say.
-    terms = SEARCHES if os.environ.get("WORKRADAR_FULL_SWEEP") == "1" else _batch(SEARCHES, src.get("_batch", 45), _slot(2))
-    for q in terms:
-        for flag in ("contract", "temp", "permanent"):
-            d = get("https://www.reed.co.uk/api/1.0/search?" + urlencode({"keywords": q, flag: "true", "resultsToTake": 100}), headers=auth)
+    # Each term is searched with Reed's contract / temp / permanent filter, so the job type comes from Reed even when the
+    # advert text doesn't say.
+    from .extract import family_of
+
+    def search(q, flag, pages):
+        for p in range(pages):
+            d = get("https://www.reed.co.uk/api/1.0/search?" + urlencode({"keywords": q, flag: "true", "resultsToTake": 100,
+                                                                          "resultsToSkip": p * 100}), headers=auth)
             _need(isinstance(d.get("results"), list), "reed: no results list")
+            hits = 0
             for r in d["results"]:
                 found.setdefault(r["jobId"], r)
                 kind.setdefault(r["jobId"], flag)
-    from .extract import family_of
+                hits += bool(family_of(r.get("jobTitle")))
+            # stop at the last page, or once a page brings no relevant titles (Reed ranks by relevance)
+            if len(d["results"]) < 100 or not hits or (d.get("totalResults") or 0) <= (p + 1) * 100:
+                break
+
+    # Business analysis first, every run, several pages deep for contract and temporary roles (the owner's priority).
+    for q in (BA_PRIORITY if os.environ.get("WORKRADAR_FULL_SWEEP") == "1" else ba_terms(_slot(2))):
+        for flag in ("contract", "temp"):
+            search(q, flag, BA_PAGES.get(q, 1))
+        if q in BA_PAGES:
+            search(q, "permanent", 1)
+    # Then the rotating batch of all other terms (~219, 45 per 2-hourly run: a full sweep about every 10 h).
+    terms = SEARCHES if os.environ.get("WORKRADAR_FULL_SWEEP") == "1" else _batch(SEARCHES, src.get("_batch", 45), _slot(2))
+    for q in terms:
+        for flag in ("contract", "temp", "permanent"):
+            search(q, flag, 1)
     out = []
     cache = detail_cache if detail_cache is not None else {}
     details_left = src.get("_details", 250)  # full advert text, fetched once per job and cached; the search snippet until then
@@ -412,19 +430,49 @@ def reed(src, get=http.get_json, detail_cache=None):
     return out
 
 
+JOOBLE_BA = [("business analyst contract", 3), ("business analyst", 2), ("digital business analyst", 1), ("AI business analyst", 1),
+             ("BA contract", 1)]   # 8 requests a run; the rest of the run's budget rotates through every other term
+
+
 def jooble(src, get=http.get_json, budget=22):
     k = _key("jooble")
     _need(k, "jooble: JOOBLE_API_KEY not set")
-    out = []
-    for q in _batch(SEARCHES, 22, _slot(6))[:budget]:  # 4 runs a day x 22 = 88 of the 100 daily requests
-        d = get(f"https://jooble.org/api/{k}", data={"keywords": q, "location": "United Kingdom"})
+    out, seen = [], set()
+    slot = _slot(6)
+    queries = [(q, p) for q, n in JOOBLE_BA for p in range(1, n + 1)]
+    queries.append((BA_PRIORITY[BA_CORE:][slot % len(BA_PRIORITY[BA_CORE:])], 1))
+    queries += [(q, 1) for q in _batch(SEARCHES, 14, slot)]   # 4 runs a day x 22 = 88 of the ~100 daily requests
+    big_pages = True
+    done, used = set(), 0
+    for q, page in queries:
+        if q in done:
+            continue
+        if used >= budget:
+            break
+        used += 1
+        body = {"keywords": q, "location": "United Kingdom", "page": str(page)}
+        if big_pages:
+            body["ResultOnPage"] = "50"
+        try:
+            d = get(f"https://jooble.org/api/{k}", data=body)
+        except http.RateLimited:
+            raise
+        except Exception:
+            if not big_pages:
+                raise
+            big_pages = False   # the larger page size isn't accepted: carry on with Jooble's default
+            body.pop("ResultOnPage")
+            d = get(f"https://jooble.org/api/{k}", data=body)
         _need(isinstance(d.get("jobs"), list), "jooble: no jobs list")
         for j in d["jobs"]:
-            if "$" in (j.get("salary") or ""):
+            if "$" in (j.get("salary") or "") or str(j.get("id")) in seen:
                 continue
+            seen.add(str(j.get("id")))
             out.append(_job(source_job_id=str(j["id"]), title=strip_html(j.get("title")), description=strip_html(j.get("snippet")),
                             location=j.get("location", ""), employment_type=j.get("type", ""), pay_text=j.get("salary", ""),
                             updated_at=_iso(j.get("updated"))[0], job_url=j.get("link"), agency_name=j.get("company") or None))
+        if len(d["jobs"]) < (50 if big_pages else 20):
+            done.add(q)   # last page: skip this query's later pages
     return out
 
 
@@ -549,14 +597,32 @@ def arbeitnow(src, get=http.get_json):
 
 
 # ---------------- aggregator APIs with free keys ----------------
-def adzuna(src, get=http.get_json):
+ADZUNA_BA = [("business analyst", 6), ("digital business analyst", 1), ("AI business analyst", 1), ("technical business analyst", 1),
+             ("business systems analyst", 1), ("senior business analyst", 1), ("lead business analyst", 1)]   # 12 requests a run
+
+
+def adzuna(src, get=http.get_json, budget=20):
+    """Adzuna UK (free developer key). Business analyst titles first, several pages, then a rotating batch of other terms.
+    The free plan allows roughly 2,500 requests a month, so 20 a run x 4 runs a day stays inside it."""
     app_id, key = os.environ.get("ADZUNA_APP_ID"), _key("adzuna")
     _need(app_id and key, "adzuna: ADZUNA_APP_ID / ADZUNA_API_KEY not set")
-    out, seen = [], set()
-    for q in SEARCHES[: src.get("_budget", 12)]:
-        d = get("https://api.adzuna.com/v1/api/jobs/gb/search/1?" + urlencode(
-            {"app_id": app_id, "app_key": key, "what_phrase": q, "contract_type": "contract", "results_per_page": 50, "max_days_old": 7}))
+    out, seen, used = [], set(), 0
+    slot = _slot(6)
+    queries = [(q, p, True) for q, n in ADZUNA_BA for p in range(1, n + 1)]
+    queries += [(q, 1, False) for q in _batch(SEARCHES, budget, slot)]
+    done = set()
+    for q, page, title_only in queries:
+        if used >= budget:
+            break
+        if q in done:
+            continue
+        used += 1
+        params = {"app_id": app_id, "app_key": key, "contract_type": "contract", "results_per_page": 50, "max_days_old": 30}
+        params["title_only" if title_only else "what_phrase"] = q
+        d = get(f"https://api.adzuna.com/v1/api/jobs/gb/search/{page}?" + urlencode(params))
         _need(isinstance(d.get("results"), list), "adzuna: no results list")
+        if len(d["results"]) < 50:
+            done.add(q)
         for j in d["results"]:
             if j["id"] in seen:
                 continue
@@ -885,6 +951,6 @@ ACCESS = {
     "contractsfinder": "UK Government Contracts Finder OCDS API, open data, no key (Open Government Licence)",
 }
 INTERVAL = {"workable": 60, "reed": 120, "jooble": 360, "jsonld": 60, "rss": 30, "xmlfeed": 60, "contractsfinder": 60, "remotive": 60, "himalayas": 60,
-            "remoteok": 60, "jobicy": 60, "arbeitnow": 120, "adzuna": 120, "careerjet": 120, "pinpoint": 30, "themuse": 120, "workingnomads": 60, "findatender": 120,
+            "remoteok": 60, "jobicy": 60, "arbeitnow": 120, "adzuna": 360, "careerjet": 120, "pinpoint": 30, "themuse": 120, "workingnomads": 60, "findatender": 120,
             "teamtailor": 30, "gem": 30, "bullhorn": 30, "sitemap": 60, "nhsjobs": 120}
-DAILY_CAP = {"nhsjobs": 300, "jooble": 95, "reed": 3000, "adzuna": 240, "careerjet": 300, "remoteok": 48}
+DAILY_CAP = {"nhsjobs": 300, "jooble": 95, "reed": 3000, "adzuna": 90, "careerjet": 300, "remoteok": 48}

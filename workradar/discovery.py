@@ -194,7 +194,8 @@ def assess(cand):
         return dict(state="rejected", reason="Excluded: applicant-paid / pay-to-apply destination")
     hints = [tuple(h.split(":", 1)) for h in cand.get("hints", [])]
     unsup, note = [], None
-    if cand.get("retired"):
+    keyed_ready = any(h[0] == "adzuna" for h in hints) and os.environ.get("ADZUNA_APP_ID") and connectors._key("adzuna")
+    if cand.get("retired") and not keyed_ready:   # a dropped keyed board comes back once its key is added
         h = hints[0] if hints else (None, None)
         return dict(connector=h[0], board_id=h[1], state="rejected", reason=cand["retired"])
     if cand.get("careers_url") and not hints:

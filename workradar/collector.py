@@ -59,7 +59,7 @@ def fetch(src, detail_cache=None):
 
 
 def relevant(raw):
-    return bool(family_of(raw["title"])) and not EXCLUDE_RX.search(raw["title"])
+    return bool(family_of(raw["title"]))
 
 
 # ---------------- import ----------------
@@ -86,7 +86,7 @@ def _rate_str(r):
     return None if r["rate_min"] is None else f"{r['currency']} {r['rate_min']:g}-{r['rate_max']:g}/{r['pay_period']}"
 
 
-ROTATING = {"reed", "jooble", "nhsjobs"}   # searched a batch of terms per run, not the whole board
+ROTATING = {"reed", "jooble", "nhsjobs", "adzuna"}   # searched a batch of terms per run, not the whole board
 ROTATING_KEEP_HOURS = 72        # a full sweep of the terms takes under a day; 72 h leaves room for a missed run
 
 
@@ -186,12 +186,20 @@ def _src_view(db, s):
     return s
 
 
+def activate_keyed(db):
+    """Keyed job boards (Adzuna) switch on by themselves once their key is added as a GitHub secret."""
+    if os.environ.get("ADZUNA_APP_ID") and connectors._key("adzuna"):
+        db.execute("UPDATE sources SET status='active', status_reason=?, check_interval_min=?, next_check_at=NULL WHERE connector='adzuna' AND status!='active'",
+                   (connectors.ACCESS.get("adzuna", "Adzuna API") + "; key configured as a secret", connectors.INTERVAL["adzuna"]))
+
+
 def run(db, trigger="schedule", only=None, max_minutes=12, detail_cache_path=None, fetcher=fetch, at=None):
     started = at or D.now()
     run_id = D.sha("run", D.iso(started), os.getpid(), time.time())
     # Restart recovery: close runs a crash left open.
     db.execute("UPDATE runs SET finished_at=started_at WHERE finished_at IS NULL")
     restore_rotating(db, started)
+    activate_keyed(db)
     for conn, cap in connectors.DAILY_CAP.items():   # caps follow the code, not the value stored when the source was added
         db.execute("UPDATE sources SET daily_request_cap=? WHERE connector=?", (cap, conn))
     db.execute("INSERT INTO runs(run_id,kind,trigger,started_at,host) VALUES(?,?,?,?,?)",
