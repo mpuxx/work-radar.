@@ -396,13 +396,13 @@ const norm = s => words(s).trim().split(" ").filter(Boolean).map(w => SAME[w] ||
 const titleHit = (j, q) => {
   const want = norm(q); if (!want.length || !want[0]) return false;
   const have = new Set(norm(j.title));
-  return want.every(w => have.has(w));
+  return want.every(w => have.has(w) || (w === "ai" && j.ai));   // "AI" also counts when the advert mentions AI
 };
 function rules(j, f) {
   const r = [];
   const t = titleHit(j, f.q), fam = f.fam.includes(j.family), all = !f.q && !f.fam.length;
   r.push({ k: "title", v: (t || fam || all) ? "pass" : "fail",
-    why: t ? `Title has "${f.q}"` : (fam || all) ? (j.family || "Your job families") : `Title doesn't have "${f.q}"` });
+    why: t ? (j.ai && !norm(j.title).includes("ai") && norm(f.q).includes("ai") ? `Title has "${f.q.replace(/\bAI\b\s*/i, "")}", advert mentions ${j.ai}` : `Title has "${f.q}"`) : (fam || all) ? (j.family || "Your job families") : `Title doesn't have "${f.q}"` });
   const e = ENG[j.engagement];
   r.push({ k: "eng", v: e ? (f.eng.includes(e) ? "pass" : "fail") : j.engagement === "Contract, type not stated" ? (f.eng.some(x => x !== "perm") ? "unknown" : "fail") : "unknown",
     why: e ? j.engagement.replace("employment", "") : "Contract type", miss: "Contract type" });
@@ -489,6 +489,7 @@ function card(j) {
       <dt>Pay</dt><dd>${payCell(j)}</dd>
       <dt>Where and how</dt><dd>${whereText(j)}</dd>
       ${j.clr ? `<dt>Clearance</dt><dd>${esc(clrText(j))}</dd>` : ""}
+      ${j.ai ? `<dt>AI mentioned</dt><dd>The advert mentions ${esc(j.ai)}</dd>` : ""}
       <dt>Why it matches</dt><dd>${whyList(j, F)}</dd>
     </dl>
     <p class="found">Found on ${esc(foundText(j))}${j.also.length ? `. Also on ${esc(j.also.slice(0, 2).join(", "))}${j.also.length > 2 ? ` and ${j.also.length - 2} more` : ""}` : ""}.</p>
@@ -806,7 +807,7 @@ function adapt(x, src) {
   const s = src[x.source_id] || {};
   return { id: x.job_id, title: x.title || "Untitled role", employer: x.employer_name, agency: x.agency_name, location: x.location || "",
     url: x.apply_url || x.job_url, family: x.family, engagement: x.engagement || "Not stated", hours: x.hours, duration: x.duration, start: x.start,
-    rate_min: x.rate_min, rate_max: x.rate_max, unit: x.currency === "GBP" ? x.pay_period : null, ir35: x.ir35 || "Not stated", clr: x.clearance || "",
+    rate_min: x.rate_min, rate_max: x.rate_max, unit: x.currency === "GBP" ? x.pay_period : null, ir35: x.ir35 || "Not stated", clr: x.clearance || "", ai: x.ai || "",
     attendance: x.attendance || "Not stated", age: x.published_at ? Math.max(0, Math.floor((Date.now() - new Date(x.published_at)) / 864e5)) : null,
     first_detected: x.first_detected_at, dup: x.dup_group, also: [], when: x.published_at || x.first_detected_at || "",
     sourceName: s.org_kind === "job_board" ? s.org_name : (s.org_name || "the employer's site"), kind: s.org_kind, orgName: s.org_name || "the employer",
