@@ -3,6 +3,10 @@ name: collect
 on:
   schedule:
     - cron: "*/15 * * * *"
+  # A change to the site or the collector goes live straight away, not at the next check.
+  push:
+    branches: [main]
+    paths: ["web/**", "workradar/**"]
   workflow_dispatch:
     inputs:
       source:
@@ -94,7 +98,9 @@ jobs:
           queued=0
           for st in queued pending waiting; do
             for wf in collect.yml discover.yml; do
-              q=$(gh api "repos/$REPO/actions/workflows/$wf/runs?status=$st" --jq .total_count); queued=$((queued + q))
+              # Only count runs queued in the last 20 minutes: on 3 Dec a phantom "waiting" run stopped the clock for 2.5 hours.
+              recent=$(date -u -d '-20 min' +%Y-%m-%dT%H:%M:%SZ)
+              q=$(gh api "repos/$REPO/actions/workflows/$wf/runs?status=$st&created=>$recent" --jq .total_count); queued=$((queued + q))
             done
           done
           disc=$(gh api "repos/$REPO/actions/workflows/discover.yml/runs?status=in_progress" --jq .total_count)
