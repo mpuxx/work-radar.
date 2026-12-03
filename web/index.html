@@ -362,7 +362,7 @@ let FAMS = ["AI & automation", "Business analysis", "Delivery & agile", "Product
 const OPTS = {
   eng: [["day", "Day-rate contract"], ["fixed", "Fixed-term"], ["temp", "Temporary"], ["perm", "Permanent"]],
   where: [["remote", "Remote in the UK"], ["hybrid", "Remote or hybrid"], ["any", "Anywhere in the UK"]],
-  posted: [["1", "Last 24 hours"], ["3", "Last 3 days"], ["7", "Last 7 days"], ["any", "Any time"]],
+  posted: [["1h", "Last hour"], ["1", "Last 24 hours"], ["3", "Last 3 days"], ["7", "Last 7 days"], ["any", "Any time"]],
   rate: [["any", "Any rate"], ["400", "£400 a day or more"], ["500", "£500 a day or more"], ["600", "£600 a day or more"]],
   ir35: [["any", "Any"], ["outside", "Outside IR35 only"]],
   clr: [["any", "Any"], ["need", "Only roles that need SC or DV"], ["none", "Hide roles that need SC or DV"]],
@@ -499,7 +499,8 @@ function rules(j, f) {
       why: w === "Remote" ? "Remote" : w.startsWith("Hybrid") ? "Hybrid" : w, miss: "Office days" });
   }
   if (f.posted !== "any")
-    r.push({ k: "posted", v: j.age === null ? "unknown" : j.age <= +f.posted ? "pass" : "fail", why: postedShort(j), miss: "Posting date" });
+    r.push(f.posted === "1h" ? { k: "posted", v: inLastHour(j) ? "pass" : "fail", why: postedShort(j) }
+      : { k: "posted", v: j.age === null ? "unknown" : j.age <= +f.posted ? "pass" : "fail", why: postedShort(j), miss: "Posting date" });
   if (f.clr !== "any") {
     const need = j.clr === "SC" || j.clr === "DV";
     r.push({ k: "clr", v: (f.clr === "need") === need ? "pass" : "fail", why: need ? `Needs ${j.clr} clearance` : "SC or DV not mentioned" });
@@ -532,7 +533,19 @@ function payText(j) {
   if (j.unit === "year") return `£${Math.round(j.rate_min / 1000)}k${two ? " to £" + Math.round(j.rate_max / 1000) + "k" : ""} a year`;
   return `${money(j.rate_min)}${two ? " to " + money(j.rate_max) : ""} a ${j.unit}`;
 }
+// "Last hour": the advert's own time where it gives one; otherwise (Reed and others give only a date)
+// the time we first found it, as long as the advert is dated today or yesterday. We check every 15 minutes.
+const HOUR = 36e5;
+function inLastHour(j) {
+  const now = Date.now();
+  if (j.precision === "time" && j.published) return now - new Date(j.published) <= HOUR;
+  return !!j.first_detected && now - new Date(j.first_detected) <= HOUR && (j.age === null || j.age <= 1);
+}
 function postedShort(j) {
+  if (j.precision === "time" && j.published && Date.now() - new Date(j.published) < HOUR) {
+    const m = Math.max(1, Math.round((Date.now() - new Date(j.published)) / 6e4)); return `Posted ${m} minute${m === 1 ? "" : "s"} ago`; }
+  if (j.precision !== "time" && j.first_detected && Date.now() - new Date(j.first_detected) < HOUR && (j.age === null || j.age <= 1)) {
+    const m = Math.max(1, Math.round((Date.now() - new Date(j.first_detected)) / 6e4)); return `Found ${m} minute${m === 1 ? "" : "s"} ago`; }
   if (j.age === null) return "Posting date not stated";
   return j.age === 0 ? "Posted today" : j.age === 1 ? "Posted yesterday" : `Posted ${j.age} days ago`;
 }
@@ -617,7 +630,7 @@ function renderResults() {
   const em = $("#empty"); em.hidden = n > 0;
   if (!n) {
     const fix = didYouMean(F.q), nClean = split(Object.assign(clone(DEFAULT), { q: F.q }))[0].length;
-    const tries = [["posted", "7", "Last 7 days"], ["posted", "any", "Any posting date"], ["where", "hybrid", "Remote or hybrid"], ["where", "any", "Anywhere in the UK"],
+    const tries = [["posted", "1", "Last 24 hours"], ["posted", "7", "Last 7 days"], ["posted", "any", "Any posting date"], ["where", "hybrid", "Remote or hybrid"], ["where", "any", "Anywhere in the UK"],
       ["clr", "any", "Any clearance"], ["rate", "any", "Any day rate"], ["ir35", "any", "Any IR35"]]
       .filter(([k, v]) => F[k] !== v).map(([k, v, l]) => { const g = clone(F); g[k] = v; return [k, v, l, split(g)[0].length]; }).filter(x => x[3] > 0);
     const seen = new Set(), best = tries.filter(x => !seen.has(x[0]) && seen.add(x[0])).slice(0, 3);
@@ -937,7 +950,7 @@ function adapt(x, src) {
     url: x.apply_url || x.job_url, family: x.family, engagement: x.engagement || "Not stated", hours: x.hours, duration: x.duration, start: x.start,
     rate_min: x.rate_min, rate_max: x.rate_max, unit: x.currency === "GBP" ? x.pay_period : null, ir35: x.ir35 || "Not stated", clr: x.clearance || "", ai: x.ai || "",
     attendance: x.attendance || "Not stated", age: x.published_at ? Math.max(0, Math.floor((Date.now() - new Date(x.published_at)) / 864e5)) : null,
-    first_detected: x.first_detected_at, dup: x.dup_group, also: [], ids: [], repost: x.repost_of || "", when: x.published_at || x.first_detected_at || "",
+    first_detected: x.first_detected_at, published: x.published_at || "", precision: x.published_precision || "", dup: x.dup_group, also: [], ids: [], repost: x.repost_of || "", when: x.published_at || x.first_detected_at || "",
     sourceName: s.org_kind === "job_board" ? s.org_name : (s.org_name || "the employer's site"), kind: s.org_kind, orgName: s.org_name || "the employer",
     tender: s.org_kind === "public_sector",
     flags: (x.issues || []).filter(i => /conflict|visit/i.test(i)).slice(0, 2).concat(x.stale ? ["The source didn't answer at the last check, so this may be out of date"] : []) };
