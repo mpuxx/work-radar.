@@ -13,18 +13,45 @@ FAMILIES = [
         "requirements analyst", "process analyst", "functional analyst", "systems analyst", "data business analyst",
         "business analysis", "product analyst",
     ]),
+    # Design ops: checked before Delivery, so "Design Program Manager" is Design ops, not a generic programme manager.
+    ("Design ops", [
+        "DesignOps", "design ops", "design operations", "ResearchOps", "research ops", "UX research operations",
+        "user research operations", "design program manager", "design programme manager", "design project manager",
+        "design delivery manager", "design delivery lead", "design producer", "UX producer", "creative operations",
+        "creative ops", "studio operations", "design studio manager", "design enablement", "design systems manager",
+        "design system lead", "design systems lead", "head of design operations", "design governance", "design portfolio manager",
+        "design team coordinator", "creative project manager", "creative program manager",
+        "creative programme manager", "design strategist", "design practice manager", "design chief of staff",
+        "UX operations", "UX ops", "content operations", "brand operations",
+    ]),
     ("AI & automation", [
         "AI engineer", "AI product manager", "AI consultant", "AI strategist", "AI lead", "head of AI", "AI transformation",
         "AI governance", "AI ethics", "AI adoption", "AI specialist", "AI solutions", "generative AI", "GenAI", "LLM",
         "prompt engineer", "conversational designer", "conversation designer", "conversational AI", "chatbot", "machine learning",
         "ML engineer", "MLOps", "applied scientist", "automation engineer", "automation lead", "intelligent automation", "RPA",
-        "Power Automate", "UiPath", "Copilot", "AI",
+        "Power Automate", "UiPath", "Copilot", "AI product owner", "AI delivery manager", "AI project manager",
+        "AI programme manager", "AI program manager", "AI analyst", "AI architect", "AI researcher", "AI enablement",
+        "AI change", "AI operations", "AI risk", "responsible AI", "AI policy", "AI assurance", "AI agent", "agentic",
+        "AI automation", "LLMOps", "AI platform", "AI",
+    ]),
+    # Media & broadcast: the sector the owner works in. Checked before Delivery so a "Broadcast Project Manager" lands here.
+    ("Media & broadcast", [
+        "broadcast", "broadcasting", "media technology", "media operations", "media workflow", "media supply chain",
+        "content supply chain", "media asset", "MAM", "playout", "OTT", "video platform", "video streaming", "streaming platform", "streaming product",
+        "VOD", "video on demand", "post production", "post-production", "media services", "media solutions",
+        "media systems", "media engineer", "media project manager", "media business analyst", "metadata manager",
+        "metadata analyst", "metadata specialist",
+        "rights management", "content rights", "audience data", "newsroom", "publishing systems",
+        "media product", "media change", "media transformation",
     ]),
     ("Delivery & agile", [
         "delivery manager", "delivery lead", "head of delivery", "agile delivery", "scrum master", "agile coach", "agile lead",
         "project manager", "programme manager", "program manager", "portfolio manager", "PMO", "project coordinator",
         "project lead", "release manager", "Jira", "Atlassian", "implementation manager", "technical project manager",
-        "digital project manager", "programme director", "project director",
+        "digital project manager", "programme director", "project director", "agile project manager", "agile practitioner",
+        "SAFe", "release train engineer", "RTE", "scrum lead", "scrum team lead", "team coach", "agile team facilitator",
+        "iteration manager", "ways of working", "agile transformation", "Kanban", "delivery coach",
+        "digital delivery", "head of agile", "agile programme manager", "agile PM",
     ]),
     ("Product", [
         "product owner", "product manager", "product lead", "head of product", "product director", "product operations",
@@ -33,8 +60,7 @@ FAMILIES = [
     ("Design, UX & research", [
         "service designer", "service design", "UX designer", "UI designer", "UX/UI", "UI/UX", "product designer",
         "interaction designer", "content designer", "UX writer", "UX researcher", "user researcher", "UX research",
-        "design manager", "head of design", "design lead", "design director", "design operations", "DesignOps", "design ops",
-        "research operations", "ResearchOps", "design system", "accessibility",
+        "design manager", "head of design", "design lead", "design director", "design system", "accessibility",
     ]),
     ("Architecture & consulting", [
         "solution architect", "solutions architect", "enterprise architect", "technical architect", "data architect",
@@ -51,7 +77,9 @@ FAMILIES = [
         "CMS", "headless", "content management", "Contentful", "Sitecore", "AEM", "Adobe Experience Manager", "Drupal",
         "WordPress", "Umbraco", "Storyblok", "Optimizely", "digital producer", "web producer", "content manager",
         "content strategist", "content strategy", "digital content", "web manager", "digital manager", "ecommerce manager",
-        "e-commerce manager", "Shopify", "digital lead",
+        "e-commerce manager", "Shopify", "digital lead", "digital consultant", "digital specialist", "digital analyst",
+        "digital officer", "digital services", "digital product manager", "digital programme", "digital change",
+        "digital strategy", "digital strategist", "head of digital", "digital director", "digital experience", "DXP", "website manager", "digital channels", "digital platforms",
     ]),
     ("MarTech & digital marketing", [
         "MarTech", "marketing technology", "marketing operations", "marketing automation", "CRM manager", "CRM consultant",
@@ -94,9 +122,16 @@ BA_EXTRA = [
 FAMILY_NAMES = [f for f, _ in FAMILIES]
 ALL_TERMS = [t for _, terms in FAMILIES for t in terms]
 
+# The owner's core areas (2 Dec 2026): job-board searches are spent only on these. Other families stay as title matches
+# for employer and agency feeds, but aren't searched for on Reed / Jooble / Adzuna.
+CORE_FAMILIES = ["Business analysis", "Design ops", "AI & automation", "Media & broadcast", "Delivery & agile", "Digital, content & CMS"]
+
 # Job-board queries: whole terms, most specific first; tool names that are only meaningful in titles are left out.
-SEARCH_TERMS = [t for t in ALL_TERMS if t not in ("AI", "CRM", "SAP", "Jira", "Atlassian", "accessibility", "headless", "LLM", "CDP")] + \
-               ["AI consultant", "Jira administrator", "SAP consultant", "CRM consultant", "headless CMS"]
+_NOT_QUERIES = ("AI", "CRM", "SAP", "Jira", "Atlassian", "accessibility", "headless", "LLM", "CDP", "RTE", "MAM", "OTT", "VOD",
+                "SAFe", "Kanban", "agentic", "broadcast", "broadcasting", "metadata manager", "DXP", "agile PM")
+SEARCH_TERMS = [t for fam, terms in FAMILIES if fam in CORE_FAMILIES for t in terms if t not in _NOT_QUERIES] + \
+               ["broadcast business analyst", "broadcast project manager", "broadcast technology", "SAFe scrum master",
+                "agentic AI", "Jira administrator", "headless CMS"]
 SEARCH_TERMS = list(dict.fromkeys(SEARCH_TERMS))
 
 
@@ -128,23 +163,31 @@ def batch(terms, size, slot):
 # Business analysis is the owner's priority: these are searched on every job-board run (with extra pages), before the
 # rotating batch of all other terms. Title matching above still decides what is kept.
 BA_PRIORITY = [
-    "business analyst", "BA", "business analysis", "digital business analyst", "AI business analyst", "senior business analyst",
+    "business analyst", "BA", "business analysis", "AI business analyst", "digital business analyst", "senior business analyst",
     "lead business analyst", "technical business analyst", "data business analyst", "business systems analyst",
+    "AI BA", "GenAI business analyst", "generative AI business analyst", "AI ML business analyst", "machine learning business analyst",
+    "data and AI business analyst", "AI product analyst", "AI analyst", "AI transformation business analyst",
+    "AI automation business analyst", "intelligent automation business analyst", "LLM business analyst", "Copilot business analyst",
+    "AI solutions analyst", "AI requirements analyst", "agentic AI business analyst", "AI data analyst", "AI governance analyst",
     "business process analyst", "systems analyst", "requirements analyst", "functional analyst", "process analyst",
     "agile business analyst", "product analyst", "business change analyst", "CRM business analyst", "Salesforce business analyst",
     "ERP business analyst", "SAP business analyst", "Dynamics business analyst", "ServiceNow business analyst",
     "data migration business analyst", "regulatory business analyst", "finance business analyst", "insurance business analyst",
     "payments business analyst", "public sector business analyst", "NHS business analyst", "GDS business analyst",
 ]
-BA_CORE = 12   # the first 12 are searched every run; the narrower ones after them rotate a few per run
+BA_CORE = 30   # the first 30 (incl. every AI BA variant) are searched every run; the narrower ones after them rotate a few per run
 
 
 def ba_terms(slot, extra=5):
-    """BA queries for this run: the core terms plus a rotating handful of the narrower ones."""
-    return BA_PRIORITY[:BA_CORE] + batch(BA_PRIORITY[BA_CORE:], extra, slot)
+    """Priority queries for this run: core BA terms, a rotating handful of narrower BA terms, and the Design ops terms."""
+    return BA_PRIORITY[:BA_CORE] + batch(BA_PRIORITY[BA_CORE:], extra, slot) + DESIGNOPS_PRIORITY
 
+
+# Design ops is rare in the UK: these are searched every run too (one page each), on top of the rotating batch.
+DESIGNOPS_PRIORITY = ["design operations", "DesignOps", "design ops", "design program manager", "design programme manager",
+                      "design producer", "creative operations", "research operations"]
 
 # How many result pages to read per board query for the broadest BA terms (others get one page).
-BA_PAGES = {"business analyst": 10, "BA": 4, "business analysis": 3, "senior business analyst": 3, "systems analyst": 3,
-            "digital business analyst": 2, "AI business analyst": 2, "technical business analyst": 2, "business systems analyst": 2,
+BA_PAGES = {"business analyst": 10, "BA": 4, "AI business analyst": 4, "AI analyst": 2, "AI BA": 2, "business analysis": 3, "senior business analyst": 3, "systems analyst": 3,
+            "digital business analyst": 2, "technical business analyst": 2, "business systems analyst": 2,
             "lead business analyst": 2, "process analyst": 2}

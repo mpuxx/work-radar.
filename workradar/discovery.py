@@ -20,7 +20,7 @@ import urllib.robotparser
 from urllib.parse import urljoin, urlparse
 
 from . import connectors, db as D, http
-from .extract import UK_RX, NON_UK_RX, family_of, strip_html
+from .extract import EUROPE_RX, UK_RX, NON_UK_RX, family_of, strip_html
 
 EXCLUDED = re.compile(r"freelance ?radar|pay to apply|applicant[- ]paid", re.I)
 
@@ -183,7 +183,9 @@ def relevance(jobs):
     rel = [j for j in jobs if family_of(j["title"])]
     uk = [j for j in jobs if UK_RX.search(j.get("location") or "") or re.search(r"remote", j.get("location") or "", re.I)
           and not NON_UK_RX.search(j.get("location") or "")]
-    rel_uk = [j for j in rel if j in uk]
+    # Design ops roles count in Europe too, so European design-led employers are activated
+    eu_ops = [j for j in rel if family_of(j["title"]) == "Design ops" and EUROPE_RX.search(j.get("location") or "")]
+    rel_uk = [j for j in rel if j in uk] + [j for j in eu_ops if j not in uk]
     return dict(total=len(jobs), relevant_titles=len(rel), uk_jobs=len(uk), relevant_uk=len(rel_uk),
                 examples=[j["title"] for j in rel_uk[:5]], checked_at=D.iso(D.now()))
 
@@ -242,6 +244,9 @@ def assess(cand):
         if rel["uk_jobs"] >= 5 and cand.get("target_sector"):
             return dict(base, state="activated", reason=f"No relevant role today but {rel['uk_jobs']} UK roles in a target sector; identity: {why}",
                         interval=60)
+        if cand.get("europe_design"):
+            return dict(base, state="activated", reason=f"Design-led employer in Europe: watched for Design ops roles; identity: {why}",
+                        interval=120)
         return dict(base, state="review", reason=f"Feed works; {rel['uk_jobs']} UK roles, none relevant today")
     if unsup:
         n = unsup[0]

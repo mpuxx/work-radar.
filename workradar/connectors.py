@@ -342,7 +342,7 @@ def xmlfeed(src, get=None):
 
 
 # ---------------- job boards with keys (agencies advertise here) ----------------
-from .taxonomy import SEARCH_TERMS as SEARCHES, BA_PRIORITY, BA_PAGES, BA_CORE, ba_terms, batch as _batch
+from .taxonomy import SEARCH_TERMS as SEARCHES, BA_PRIORITY, BA_PAGES, BA_CORE, DESIGNOPS_PRIORITY, ba_terms, batch as _batch
 
 
 def _slot(hours):
@@ -430,7 +430,7 @@ def reed(src, get=http.get_json, detail_cache=None):
     return out
 
 
-JOOBLE_BA = [("business analyst contract", 3), ("business analyst", 2), ("digital business analyst", 1), ("AI business analyst", 1),
+JOOBLE_BA = [("business analyst contract", 3), ("business analyst", 2), ("AI business analyst", 2), ("GenAI business analyst", 1),
              ("BA contract", 1)]   # 8 requests a run; the rest of the run's budget rotates through every other term
 
 
@@ -441,7 +441,8 @@ def jooble(src, get=http.get_json, budget=22):
     slot = _slot(6)
     queries = [(q, p) for q, n in JOOBLE_BA for p in range(1, n + 1)]
     queries.append((BA_PRIORITY[BA_CORE:][slot % len(BA_PRIORITY[BA_CORE:])], 1))
-    queries += [(q, 1) for q in _batch(SEARCHES, 14, slot)]   # 4 runs a day x 22 = 88 of the ~100 daily requests
+    queries.append((DESIGNOPS_PRIORITY[slot % len(DESIGNOPS_PRIORITY)], 1))
+    queries += [(q, 1) for q in _batch(SEARCHES, 13, slot)]   # 4 runs a day x 22 = 88 of the ~100 daily requests
     big_pages = True
     done, used = set(), 0
     for q, page in queries:
@@ -597,8 +598,14 @@ def arbeitnow(src, get=http.get_json):
 
 
 # ---------------- aggregator APIs with free keys ----------------
-ADZUNA_BA = [("business analyst", 6), ("digital business analyst", 1), ("AI business analyst", 1), ("technical business analyst", 1),
-             ("business systems analyst", 1), ("senior business analyst", 1), ("lead business analyst", 1)]   # 12 requests a run
+ADZUNA_BA = [("business analyst", 6), ("AI business analyst", 2), ("AI analyst", 1), ("technical business analyst", 1),
+             ("business systems analyst", 1), ("senior business analyst", 1), ("design operations", 1),
+             ("DesignOps", 1)]   # 14 requests a run
+
+
+ADZUNA_EU = ["fr", "de", "nl", "es", "it", "be", "at", "pl", "ch"]
+ADZUNA_NAMES = {"fr": "France", "de": "Germany", "nl": "Netherlands", "es": "Spain", "it": "Italy", "be": "Belgium",
+                "at": "Austria", "pl": "Poland", "ch": "Switzerland"}
 
 
 def adzuna(src, get=http.get_json, budget=20):
@@ -608,21 +615,26 @@ def adzuna(src, get=http.get_json, budget=20):
     _need(app_id and key, "adzuna: ADZUNA_APP_ID / ADZUNA_API_KEY not set")
     out, seen, used = [], set(), 0
     slot = _slot(6)
-    queries = [(q, p, True) for q, n in ADZUNA_BA for p in range(1, n + 1)]
-    queries += [(q, 1, False) for q in _batch(SEARCHES, budget, slot)]
+    queries = [(q, p, True, "gb") for q, n in ADZUNA_BA for p in range(1, n + 1)]
+    # Design ops across Europe: one country a run, any contract type (few design ops roles are contracts)
+    eu = ADZUNA_EU[slot % len(ADZUNA_EU)]
+    queries += [("design operations", 1, True, eu), ("DesignOps", 1, True, eu)]
+    queries += [(q, 1, False, "gb") for q in _batch(SEARCHES, budget, slot)]
     done = set()
-    for q, page, title_only in queries:
+    for q, page, title_only, country in queries:
         if used >= budget:
             break
-        if q in done:
+        if (q, country) in done:
             continue
         used += 1
-        params = {"app_id": app_id, "app_key": key, "contract_type": "contract", "results_per_page": 50, "max_days_old": 30}
+        params = {"app_id": app_id, "app_key": key, "results_per_page": 50, "max_days_old": 30}
+        if country == "gb":
+            params["contract_type"] = "contract"
         params["title_only" if title_only else "what_phrase"] = q
-        d = get(f"https://api.adzuna.com/v1/api/jobs/gb/search/{page}?" + urlencode(params))
+        d = get(f"https://api.adzuna.com/v1/api/jobs/{country}/search/{page}?" + urlencode(params))
         _need(isinstance(d.get("results"), list), "adzuna: no results list")
         if len(d["results"]) < 50:
-            done.add(q)
+            done.add((q, country))
         for j in d["results"]:
             if j["id"] in seen:
                 continue
@@ -631,7 +643,7 @@ def adzuna(src, get=http.get_json, budget=20):
             pay = f"£{lo:.0f} - £{hi:.0f} per year" if lo and hi and j.get("salary_is_predicted") in ("0", 0) else ""
             pub, prec = _iso(j.get("created"))
             out.append(_job(source_job_id=str(j["id"]), title=strip_html(j.get("title")), description=strip_html(j.get("description")),
-                            location=(j.get("location") or {}).get("display_name", "") + ", UK",
+                            location=(j.get("location") or {}).get("display_name", "") + (", UK" if country == "gb" else ", " + ADZUNA_NAMES[country]),
                             employment_type=j.get("contract_type") or "", hours=j.get("contract_time") or "", pay_text=pay,
                             published_at=pub, published_precision=prec, job_url=j.get("redirect_url"),
                             agency_name=(j.get("company") or {}).get("display_name")))

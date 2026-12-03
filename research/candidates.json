@@ -9558,5 +9558,530 @@
   "origin": "NHSBSA public search XML feed, tested live from the GitHub runner 2026-11-29",
   "careers_url": null,
   "target_sector": true
+ },
+ {
+  "name": "Delivery Hero",
+  "kind": "employer",
+  "domain": null,
+  "sectors": [
+   "design-led employer, Europe"
+  ],
+  "hints": [
+   "smartrecruiters:deliveryhero"
+  ],
+  "origin": "design-led European employer, 2026-12-02 (owner asked for Design ops UK and Europe-wide)",
+  "careers_url": null,
+  "target_sector": true,
+  "europe_design": true
+ },
+ {
+  "name": "N26",
+  "kind": "employer",
+  "domain": null,
+  "sectors": [
+   "design-led employer, Europe"
+  ],
+  "hints": [
+   "greenhouse:n26"
+  ],
+  "origin": "design-led European employer, 2026-12-02 (owner asked for Design ops UK and Europe-wide)",
+  "careers_url": null,
+  "target_sector": true,
+  "europe_design": true
+ },
+ {
+  "name": "BlaBlaCar",
+  "kind": "employer",
+  "domain": null,
+  "sectors": [
+   "design-led employer, Europe"
+  ],
+  "hints": [
+   "lever:blablacar"
+  ],
+  "origin": "design-led European employer, 2026-12-02 (owner asked for Design ops UK and Europe-wide)",
+  "careers_url": null,
+  "target_sector": true,
+  "europe_design": true
+ },
+ {
+  "name": "Back Market",
+  "kind": "employer",
+  "domain": null,
+  "sectors": [
+   "design-led employer, Europe"
+  ],
+  "hints": [
+   "ashby:backmarket"
+  ],
+  "origin": "design-led European employer, 2026-12-02 (owner asked for Design ops UK and Europe-wide)",
+  "careers_url": null,
+  "target_sector": true,
+  "europe_design": true
+ },
+ {
+  "name": "Qonto",
+  "kind": "employer",
+  "domain": null,
+  "sectors": [
+   "design-led employer, Europe"
+  ],
+  "hints": [
+   "ashby:qonto"
+  ],
+  "origin": "design-led European employer, 2026-12-02 (owner asked for Design ops UK and Europe-wide)",
+  "careers_url": null,
+  "target_sector": true,
+  "europe_design": true
+ },
+ {
+  "name": "Alan",
+  "kind": "employer",
+  "domain": null,
+  "sectors": [
+   "design-led employer, Europe"
+  ],
+  "hints": [
+   "ashby:alan"
+  ],
+  "origin": "design-led European employer, 2026-12-02 (owner asked for Design ops UK and Europe-wide)",
+  "careers_url": null,
+  "target_sector": true,
+  "europe_design": true
+ },
+ {
+  "name": "Dataiku",
+  "kind": "employer",
+  "domain": null,
+  "sectors": [
+   "design-led employer, Europe"
+  ],
+  "hints": [
+   "greenhouse:dataiku"
+  ],
+  "origin": "design-led European employer, 2026-12-02 (owner asked for Design ops UK and Europe-wide)",
+  "careers_url": null,
+  "target_sector": true,
+  "europe_design": true
+ },
+ {
+  "name": "Mirakl",
+  "kind": "employer",
+  "domain": null,
+  "sectors": [
+   "design-led employer, Europe"
+  ],
+  "hints": [
+   "greenhouse:mirakl"
+  ],
+  "origin": "design-led European employer, 2026-12-02 (owner asked for Design ops UK and Europe-wide)",
+  "careers_url": null,
+  "target_sector": true,
+  "europe_design": true
+ },
+ {
+  "name": "Swile",
+  "kind": "employer",
+  "domain": null,
+  "sectors": [
+   "design-led employer, Europe"
+  ],
+  "hints": [
+   "lever:swile"
+  ],
+  "origin": "design-led European employer, 2026-12-02 (owner asked for Design ops UK and Europe-wide)",
+  "careers_url": null,
+  "target_sector": true,
+  "europe_design": true
+ },
+ {
+  "name": "GetYourGuide",
+  "kind": "employer",
+  "domain": null,
+  "sectors": [
+   "design-led employer, Europe"
+  ],
+  "hints": [
+   "ashby:getyourguide"
+  ],
+  "origin": "design-led European employer, 2026-12-02 (owner asked for Design ops UK and Europe-wide)",
+  "careers_url": null,
+  "target_sector": true,
+  "europe_design": true
+ },
+ {
+  "name": "Wolt",
+  "kind": "employer",
+  "domain": null,
+  "sectors": [
+   "design-led employer, Europe"
+  ],
+  "hints": [
+   "greenhouse:wolt"
+  ],
+  "origin": "design-led European employer, 2026-12-02 (owner asked for Design ops UK and Europe-wide)",
+  "careers_url": null,
+  "target_sector": true,
+  "europe_design": true
+ },
+ {
+  "name": "Too Good To Go",
+  "kind": "employer",
+  "domain": null,
+  "sectors": [
+   "design-led employer, Europe"
+  ],
+  "hints": [
+   "ashby:toogoodtogo"
+  ],
+  "origin": "design-led European employer, 2026-12-02 (owner asked for Design ops UK and Europe-wide)",
+  "careers_url": null,
+  "target_sector": true,
+  "europe_design": true
+ },
+ {
+  "name": "Algolia",
+  "kind": "employer",
+  "domain": null,
+  "sectors": [
+   "design-led employer, Europe"
+  ],
+  "hints": [
+   "greenhouse:algolia"
+  ],
+  "origin": "design-led European employer, 2026-12-02 (owner asked for Design ops UK and Europe-wide)",
+  "careers_url": null,
+  "target_sector": true,
+  "europe_design": true
+ },
+ {
+  "name": "Malt",
+  "kind": "employer",
+  "domain": null,
+  "sectors": [
+   "design-led employer, Europe"
+  ],
+  "hints": [
+   "lever:malt"
+  ],
+  "origin": "design-led European employer, 2026-12-02 (owner asked for Design ops UK and Europe-wide)",
+  "careers_url": null,
+  "target_sector": true,
+  "europe_design": true
+ },
+ {
+  "name": "Sorare",
+  "kind": "employer",
+  "domain": null,
+  "sectors": [
+   "design-led employer, Europe"
+  ],
+  "hints": [
+   "ashby:sorare"
+  ],
+  "origin": "design-led European employer, 2026-12-02 (owner asked for Design ops UK and Europe-wide)",
+  "careers_url": null,
+  "target_sector": true,
+  "europe_design": true
+ },
+ {
+  "name": "Shift Technology",
+  "kind": "employer",
+  "domain": null,
+  "sectors": [
+   "design-led employer, Europe"
+  ],
+  "hints": [
+   "greenhouse:shifttechnology"
+  ],
+  "origin": "design-led European employer, 2026-12-02 (owner asked for Design ops UK and Europe-wide)",
+  "careers_url": null,
+  "target_sector": true,
+  "europe_design": true
+ },
+ {
+  "name": "Agicap",
+  "kind": "employer",
+  "domain": null,
+  "sectors": [
+   "design-led employer, Europe"
+  ],
+  "hints": [
+   "lever:agicap"
+  ],
+  "origin": "design-led European employer, 2026-12-02 (owner asked for Design ops UK and Europe-wide)",
+  "careers_url": null,
+  "target_sector": true,
+  "europe_design": true
+ },
+ {
+  "name": "Ankorstore",
+  "kind": "employer",
+  "domain": null,
+  "sectors": [
+   "design-led employer, Europe"
+  ],
+  "hints": [
+   "ashby:ankorstore"
+  ],
+  "origin": "design-led European employer, 2026-12-02 (owner asked for Design ops UK and Europe-wide)",
+  "careers_url": null,
+  "target_sector": true,
+  "europe_design": true
+ },
+ {
+  "name": "Swan",
+  "kind": "employer",
+  "domain": null,
+  "sectors": [
+   "design-led employer, Europe"
+  ],
+  "hints": [
+   "ashby:swan"
+  ],
+  "origin": "design-led European employer, 2026-12-02 (owner asked for Design ops UK and Europe-wide)",
+  "careers_url": null,
+  "target_sector": true,
+  "europe_design": true
+ },
+ {
+  "name": "Bitpanda",
+  "kind": "employer",
+  "domain": null,
+  "sectors": [
+   "design-led employer, Europe"
+  ],
+  "hints": [
+   "greenhouse:bitpanda"
+  ],
+  "origin": "design-led European employer, 2026-12-02 (owner asked for Design ops UK and Europe-wide)",
+  "careers_url": null,
+  "target_sector": true,
+  "europe_design": true
+ },
+ {
+  "name": "Picnic",
+  "kind": "employer",
+  "domain": null,
+  "sectors": [
+   "design-led employer, Europe"
+  ],
+  "hints": [
+   "smartrecruiters:picnic"
+  ],
+  "origin": "design-led European employer, 2026-12-02 (owner asked for Design ops UK and Europe-wide)",
+  "careers_url": null,
+  "target_sector": true,
+  "europe_design": true
+ },
+ {
+  "name": "Lokalise",
+  "kind": "employer",
+  "domain": null,
+  "sectors": [
+   "design-led employer, Europe"
+  ],
+  "hints": [
+   "greenhouse:lokalise"
+  ],
+  "origin": "design-led European employer, 2026-12-02 (owner asked for Design ops UK and Europe-wide)",
+  "careers_url": null,
+  "target_sector": true,
+  "europe_design": true
+ },
+ {
+  "name": "Raisin",
+  "kind": "employer",
+  "domain": null,
+  "sectors": [
+   "design-led employer, Europe"
+  ],
+  "hints": [
+   "greenhouse:raisin"
+  ],
+  "origin": "design-led European employer, 2026-12-02 (owner asked for Design ops UK and Europe-wide)",
+  "careers_url": null,
+  "target_sector": true,
+  "europe_design": true
+ },
+ {
+  "name": "Forto",
+  "kind": "employer",
+  "domain": null,
+  "sectors": [
+   "design-led employer, Europe"
+  ],
+  "hints": [
+   "ashby:forto"
+  ],
+  "origin": "design-led European employer, 2026-12-02 (owner asked for Design ops UK and Europe-wide)",
+  "careers_url": null,
+  "target_sector": true,
+  "europe_design": true
+ },
+ {
+  "name": "DeepL",
+  "kind": "employer",
+  "domain": null,
+  "sectors": [
+   "design-led employer, Europe"
+  ],
+  "hints": [
+   "ashby:deepl"
+  ],
+  "origin": "design-led European employer, 2026-12-02 (owner asked for Design ops UK and Europe-wide)",
+  "careers_url": null,
+  "target_sector": true,
+  "europe_design": true
+ },
+ {
+  "name": "Helsing",
+  "kind": "employer",
+  "domain": null,
+  "sectors": [
+   "design-led employer, Europe"
+  ],
+  "hints": [
+   "greenhouse:helsing"
+  ],
+  "origin": "design-led European employer, 2026-12-02 (owner asked for Design ops UK and Europe-wide)",
+  "careers_url": null,
+  "target_sector": true,
+  "europe_design": true
+ },
+ {
+  "name": "Photoroom",
+  "kind": "employer",
+  "domain": null,
+  "sectors": [
+   "design-led employer, Europe"
+  ],
+  "hints": [
+   "ashby:photoroom"
+  ],
+  "origin": "design-led European employer, 2026-12-02 (owner asked for Design ops UK and Europe-wide)",
+  "careers_url": null,
+  "target_sector": true,
+  "europe_design": true
+ },
+ {
+  "name": "Dust",
+  "kind": "employer",
+  "domain": null,
+  "sectors": [
+   "design-led employer, Europe"
+  ],
+  "hints": [
+   "ashby:dust"
+  ],
+  "origin": "design-led European employer, 2026-12-02 (owner asked for Design ops UK and Europe-wide)",
+  "careers_url": null,
+  "target_sector": true,
+  "europe_design": true
+ },
+ {
+  "name": "Lovable",
+  "kind": "employer",
+  "domain": null,
+  "sectors": [
+   "design-led employer, Europe"
+  ],
+  "hints": [
+   "greenhouse:lovable"
+  ],
+  "origin": "design-led European employer, 2026-12-02 (owner asked for Design ops UK and Europe-wide)",
+  "careers_url": null,
+  "target_sector": true,
+  "europe_design": true
+ },
+ {
+  "name": "Legora",
+  "kind": "employer",
+  "domain": null,
+  "sectors": [
+   "design-led employer, Europe"
+  ],
+  "hints": [
+   "ashby:legora"
+  ],
+  "origin": "design-led European employer, 2026-12-02 (owner asked for Design ops UK and Europe-wide)",
+  "careers_url": null,
+  "target_sector": true,
+  "europe_design": true
+ },
+ {
+  "name": "Vanta",
+  "kind": "employer",
+  "domain": null,
+  "sectors": [
+   "design-led employer, Europe"
+  ],
+  "hints": [
+   "ashby:vanta"
+  ],
+  "origin": "design-led European employer, 2026-12-02 (owner asked for Design ops UK and Europe-wide)",
+  "careers_url": null,
+  "target_sector": true,
+  "europe_design": true
+ },
+ {
+  "name": "IDEO",
+  "kind": "employer",
+  "domain": null,
+  "sectors": [
+   "design-led employer, Europe"
+  ],
+  "hints": [
+   "greenhouse:ideo"
+  ],
+  "origin": "design-led European employer, 2026-12-02 (owner asked for Design ops UK and Europe-wide)",
+  "careers_url": null,
+  "target_sector": true,
+  "europe_design": true
+ },
+ {
+  "name": "Instrument",
+  "kind": "employer",
+  "domain": null,
+  "sectors": [
+   "design-led employer, Europe"
+  ],
+  "hints": [
+   "lever:instrument"
+  ],
+  "origin": "design-led European employer, 2026-12-02 (owner asked for Design ops UK and Europe-wide)",
+  "careers_url": null,
+  "target_sector": true,
+  "europe_design": true
+ },
+ {
+  "name": "AKQA",
+  "kind": "employer",
+  "domain": null,
+  "sectors": [
+   "design-led employer, Europe"
+  ],
+  "hints": [
+   "greenhouse:akqa"
+  ],
+  "origin": "design-led European employer, 2026-12-02 (owner asked for Design ops UK and Europe-wide)",
+  "careers_url": null,
+  "target_sector": true,
+  "europe_design": true
+ },
+ {
+  "name": "Reach",
+  "kind": "employer",
+  "domain": null,
+  "sectors": [
+   "design-led employer, Europe"
+  ],
+  "hints": [
+   "ashby:reach"
+  ],
+  "origin": "design-led European employer, 2026-12-02 (owner asked for Design ops UK and Europe-wide)",
+  "careers_url": null,
+  "target_sector": true,
+  "europe_design": true
  }
 ]

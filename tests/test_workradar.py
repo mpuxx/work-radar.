@@ -348,9 +348,20 @@ class NewFeeds(unittest.TestCase):
         with mock.patch.dict(os.environ, {"REED_API_KEY": "x"}):
             jobs = connectors.reed({"_details": 0}, get=get)
         ba_contract = [u for u in calls if "keywords=business+analyst&" in u and "contract=true" in u]
-        self.assertEqual(len(ba_contract), 3)                                    # paged to the end, then stopped
+        self.assertEqual(sorted({u.split("resultsToSkip=")[1].split("&")[0] for u in ba_contract}), ["0", "100", "200"])  # paged to the end, then stopped
         self.assertEqual(len(jobs), 300)
         self.assertTrue(calls[0].startswith("https://www.reed.co.uk/api/1.0/search?keywords=business+analyst&"))  # BA searched first
+
+    def test_28_design_ops_and_europe(self):
+        from workradar.taxonomy import classify, SEARCH_TERMS
+        from workradar.extract import EUROPE_RX
+        for t in ("Design Operations Manager", "DesignOps Lead", "Design Program Manager", "Head of Design Operations", "ResearchOps Lead"):
+            self.assertEqual(classify(t)[0], "Design ops", t)
+        self.assertEqual(classify("Broadcast Project Manager")[0], "Media & broadcast")
+        self.assertNotEqual(classify("Social Media Manager")[0], "Media & broadcast")
+        self.assertTrue(EUROPE_RX.search("Paris, France") and EUROPE_RX.search("Remote - Europe"))
+        self.assertNotIn("data scientist", SEARCH_TERMS)                         # job boards search only the core areas
+        self.assertIn("design operations", SEARCH_TERMS)
 
 
 class KeyedBoards(Base):
