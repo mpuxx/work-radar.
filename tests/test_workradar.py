@@ -133,6 +133,21 @@ class Dedupe(Base):
         self.assertIsNone(self.job("fx:a", 1)["dup_group"])
         self.assertIsNone(self.job("fx:b", 1)["dup_group"])
 
+    def test_09b_same_advert_on_agency_site_and_job_board(self):
+        # The agency's own site says "Greater Manchester"; the job board copy only says "United Kingdom".
+        nopay = "6 month contract. Fully remote, UK based."
+        self.feeds = {"fx:a": [raw(1, agency_name="Sellick Partnership", loc="Greater Manchester"),
+                               raw(5, title="Data Analyst", agency_name="Sellick Partnership", loc="Leeds")],
+                      "fx:b": [raw(3, agency_name="Sellick Partnership Ltd", loc="United Kingdom", desc=nopay),
+                               raw(4, agency_name="Other Agency", loc="United Kingdom", desc=nopay),
+                               raw(6, title="Data Analyst", agency_name="Sellick Partnership", loc="LS1 4AP, UK", desc="£600 per day.")]}
+        self.run_()
+        g = self.job("fx:a", 1)["dup_group"]
+        self.assertIsNotNone(g)
+        self.assertEqual(g, self.job("fx:b", 3)["dup_group"])        # same agency, no real town on one side
+        self.assertNotEqual(g, self.job("fx:b", 4)["dup_group"])     # a different agency is never merged
+        self.assertIsNone(self.job("fx:a", 5)["dup_group"])          # different day rates: kept apart
+
 
 class Matching(Base):
     RULES = {"query": "business analyst", "country": "UK", "where": "remote", "engagement": ["day"], "posted_days": 1, "ir35": "outside"}

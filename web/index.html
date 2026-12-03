@@ -160,6 +160,14 @@ details.src > summary { cursor: pointer; font-weight: 700; min-height: 44px; dis
 /* Saved and diary */
 ul.items { list-style: none; margin: 0; padding: 0; display: grid; gap: 1rem }
 .when { font-weight: 700; font-size: 1.1rem }
+/* Your history with a job: applied or opened. Kept on this device. */
+.mine { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .75rem; margin: 0; padding: .4rem .75rem; border-radius: 10px; background: var(--paper); border: 1px solid var(--line); font-size: .95rem }
+.mine.applied { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 700 }
+.mine .btn { min-height: 40px; padding: .25rem .8rem; font-size: .9rem }
+.card.was-applied { border-color: var(--line) }
+.btn[data-toggle][aria-pressed="true"] { background: var(--paper); color: var(--ink) }
+.hiddenline { font-size: .95rem; color: var(--muted) }
+.hiddenline .famlink { margin: 0 }
 .new { background: var(--accent); color: var(--accent-ink); padding: 0 .4rem; border-radius: 6px; font-weight: 700 }
 
 /* Sources table */
@@ -233,6 +241,7 @@ footer .wrap { display: grid; gap: .5rem }
       <fieldset><legend>Where</legend><div class="opts" id="o-where"></div></fieldset>
       <fieldset><legend>Posted</legend><div class="opts" id="o-posted"></div></fieldset>
       <fieldset><legend>Security clearance</legend><div class="opts" id="o-clr"></div></fieldset>
+      <fieldset><legend>Jobs you applied to</legend><div class="opts" id="o-applied"></div></fieldset>
       <details class="more" id="more">
         <summary>More filters: day rate, IR35, whole job families</summary>
         <div>
@@ -254,6 +263,7 @@ footer .wrap { display: grid; gap: .5rem }
         <h2 id="h-res" tabindex="-1">Loading jobs…</h2>
         <p class="rules" id="rules"></p>
         <p class="rules" id="fams"></p>
+        <p class="hiddenline" id="hiddenline" hidden></p>
       </div>
       <ol class="cards" id="exact"></ol>
       <div class="actions" id="morebox" hidden><button type="button" class="btn" id="showmore">Show 20 more jobs</button></div>
@@ -275,8 +285,9 @@ footer .wrap { display: grid; gap: .5rem }
 
   <!-- SAVED JOBS -->
   <div class="view" id="v-saved" hidden>
-    <div><h1 tabindex="-1">Saved jobs</h1><p class="lede">Kept on this device. Only you can see them.</p></div>
+    <div><h1 tabindex="-1">Saved jobs</h1><p class="lede">Saved and applied jobs. Kept on this device. Only you can see them.</p></div>
     <section aria-labelledby="h-sj" class="view"><h2 id="h-sj">Jobs you saved</h2><ul class="items" id="saved-list"></ul></section>
+    <section aria-labelledby="h-ap" class="view"><h2 id="h-ap">Jobs you applied to</h2><ul class="items" id="applied-list"></ul></section>
     <section aria-labelledby="h-ss" class="view"><h2 id="h-ss">Searches you saved</h2><ul class="items" id="search-list"></ul></section>
   </div>
 
@@ -355,10 +366,11 @@ const OPTS = {
   rate: [["any", "Any rate"], ["400", "£400 a day or more"], ["500", "£500 a day or more"], ["600", "£600 a day or more"]],
   ir35: [["any", "Any"], ["outside", "Outside IR35 only"]],
   clr: [["any", "Any"], ["need", "Only roles that need SC or DV"], ["none", "Hide roles that need SC or DV"]],
+  applied: [["hide", "Hide them"], ["show", "Show them, marked"]],
 };
 const MULTI = { eng: true, fam: true };
 // Default: every contract role across all job families, newest first. Narrow it down from there.
-const DEFAULT = { q: "", fam: [], eng: ["day", "fixed", "temp"], where: "any", posted: "any", rate: "any", ir35: "any", clr: "any" };
+const DEFAULT = { q: "", fam: [], eng: ["day", "fixed", "temp"], where: "any", posted: "any", rate: "any", ir35: "any", clr: "any", applied: "hide" };
 // search_v3: fresh start after the 30 Nov rollback, so filters saved by the 5-question setup (e.g. a £600 day-rate floor) can't leave the list empty.
 let F = Object.assign(clone(DEFAULT), store.get("search_v3", {}));
 if (!Array.isArray(F.fam)) F.fam = [];
@@ -374,10 +386,54 @@ if (!Array.isArray(F.eng)) F.eng = clone(DEFAULT.eng);
 let J = [], BYID = {}, STATUS = null, SHOWN = 20, LASTEX = [];
 let saved = store.get("saved", []), searches = store.get("searches", []), diary = store.get("diary", []), reports = store.get("reports", []);
 const STAGES = ["Saved", "Applied", "Recruiter call", "Interview", "Offer", "Not for me"];
+/* ---------- Applied and opened: kept on this device, carried across every copy of the same job ---------- */
+// applied: { job_id: { at, title, who, url, src } }   opened: { job_id: { at, src, asked } }
+let applied = store.get("applied", {}), opened = store.get("opened", {});
+(() => { const old = Date.now() - 120 * 864e5; for (const k in opened) if (opened[k].at < old) delete opened[k]; })();
+const keepMine = () => { store.set("applied", applied); store.set("opened", opened); };
+const idsOf = j => j ? [j.id, ...(j.ids || []), j.repost].filter(Boolean) : [];
+const appliedFor = j => { for (const i of idsOf(j)) if (applied[i]) return applied[i]; return null; };
+const openedFor = j => { let best = null; for (const i of idsOf(j)) if (opened[i] && (!best || opened[i].at > best.at)) best = opened[i]; return best; };
+const dayText = t => {
+  const day = x => new Date(x).toLocaleDateString("en-GB", { timeZone: "Europe/London" });
+  if (day(t) === day(Date.now())) return "today";
+  if (day(t) === day(Date.now() - 864e5)) return "yesterday";
+  return "on " + new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "Europe/London" });
+};
+function setApplied(j, on) {
+  if (!j) return;
+  if (on) {
+    applied[j.id] = { at: Date.now(), title: j.title, who: j.employer || j.agency || "", url: j.url, src: j.sourceName };
+    const s = saved.find(x => idsOf(j).includes(x.id)); if (s && (s.stage === "Saved" || !s.stage)) { s.stage = "Applied"; persist(); }
+  } else {
+    idsOf(j).forEach(i => delete applied[i]);
+    for (const i of idsOf(j)) if (opened[i]) opened[i].asked = true;
+  }
+  keepMine();
+}
+function mineHTML(j) {
+  const a = appliedFor(j), o = openedFor(j);
+  if (a) return `<p class="mine applied" id="mine-${j.id}">✓ You applied ${esc(dayText(a.at))}${a.src ? ` on ${esc(a.src)}` : ""}</p>`;
+  if (o && !o.asked) return `<p class="mine" id="mine-${j.id}"><span>You opened this on ${esc(o.src || "the job site")} ${esc(dayText(o.at))}. Did you apply?</span>
+    <button type="button" class="btn" data-applied="${j.id}">Yes, I applied<span class="vh">: ${esc(j.title)}</span></button>
+    <button type="button" class="btn quiet" data-notyet="${j.id}">Not yet</button></p>`;
+  if (o) return `<p class="mine" id="mine-${j.id}">Opened ${esc(dayText(o.at))}, not applied</p>`;
+  return `<p class="mine" id="mine-${j.id}" hidden></p>`;
+}
+function appliedBtn(j) {
+  const on = !!appliedFor(j);
+  return `<button type="button" class="btn" data-applied="${j.id}" data-toggle="1" aria-pressed="${on}">${on ? "Applied ✓" : "Mark applied"}<span class="vh">: ${esc(j.title)}</span></button>`;
+}
+function refreshMine(id) {
+  const j = BYID[id]; if (!j) return;
+  $$(`#mine-${j.id}`).forEach(el => el.outerHTML = mineHTML(j));
+  $$(`[data-applied="${j.id}"][data-toggle]`).forEach(el => el.outerHTML = appliedBtn(j));
+  const c = $("#card-" + j.id); if (c) c.classList.toggle("was-applied", !!appliedFor(j));
+}
 
 function drawOptions() {
   OPTS.fam = FAMS.map(f => [f, f]);
-  for (const k of ["eng", "where", "posted", "clr", "rate", "ir35", "fam"]) {
+  for (const k of ["eng", "where", "posted", "clr", "applied", "rate", "ir35", "fam"]) {
     const type = MULTI[k] ? "checkbox" : "radio";
     $("#o-" + k).innerHTML = OPTS[k].map(([v, l]) => {
       const on = MULTI[k] ? F[k].includes(v) : F[k] === v;
@@ -413,7 +469,7 @@ function didYouMean(q) {
 function readForm() {
   const f = { q: $("#q").value.trim() };
   for (const k of ["eng", "fam"]) f[k] = $$(`input[name="f-${k}"]:checked`).map(i => i.value);
-  for (const k of ["where", "posted", "clr", "rate", "ir35"]) f[k] = ($(`input[name="f-${k}"]:checked`) || {}).value || DEFAULT[k];
+  for (const k of ["where", "posted", "clr", "applied", "rate", "ir35"]) f[k] = ($(`input[name="f-${k}"]:checked`) || {}).value || DEFAULT[k];
   return f;
 }
 
@@ -455,9 +511,16 @@ function rules(j, f) {
   return r;
 }
 const verdict = r => r.some(x => x.v === "fail") ? "fail" : r.some(x => x.v === "unknown") ? "unknown" : "pass";
+let HIDDEN = 0;
 function split(f) {
   const ex = [], un = [];
-  for (const j of J) { const v = verdict(rules(j, f)); if (v === "pass") ex.push(j); else if (v === "unknown") un.push(j); }
+  HIDDEN = 0;
+  for (const j of J) {
+    const v = verdict(rules(j, f));
+    if (v === "fail") continue;
+    if (f.applied !== "show" && appliedFor(j)) { if (v === "pass") HIDDEN++; continue; }
+    if (v === "pass") ex.push(j); else un.push(j);
+  }
   return [ex, un];
 }
 
@@ -513,7 +576,8 @@ function foundText(j) {
 }
 function card(j) {
   const maybe = verdict(rules(j, F)) === "unknown";
-  return `<li class="card${maybe ? " maybe" : ""}" id="card-${j.id}">
+  return `<li class="card${maybe ? " maybe" : ""}${appliedFor(j) ? " was-applied" : ""}" id="card-${j.id}">
+    ${mineHTML(j)}
     <h3>${esc(j.title)}</h3>
     <dl class="five">
       <dt>Who's hiring</dt><dd>${whoText(j)}</dd>
@@ -524,7 +588,7 @@ function card(j) {
       <dt>Why it matches</dt><dd>${whyList(j, F)}</dd>
     </dl>
     <p class="found">Found on ${esc(foundText(j))}${j.also.length ? `. Also on ${esc(j.also.slice(0, 2).join(", "))}${j.also.length > 2 ? ` and ${j.also.length - 2} more` : ""}` : ""}.</p>
-    <div class="actions"><button type="button" class="btn primary" data-expand="${j.id}" aria-expanded="false" aria-controls="panel-${j.id}"><span class="lbl">View job</span><span class="vh">: ${esc(j.title)}</span></button>${saveBtn(j)}</div>
+    <div class="actions"><button type="button" class="btn primary" data-expand="${j.id}" aria-expanded="false" aria-controls="panel-${j.id}"><span class="lbl">View job</span><span class="vh">: ${esc(j.title)}</span></button>${appliedBtn(j)}${saveBtn(j)}</div>
     <div class="jobpanel" id="panel-${j.id}" hidden></div>
   </li>`;
 }
@@ -533,7 +597,7 @@ function card(j) {
 const lab = (k, v) => (OPTS[k].find(x => x[0] === v) || [])[1];
 function rulesText(f) {
   return [[f.q && `"${f.q}"`, ...f.fam].filter(Boolean).join(" or ") || "All 11 job families", f.eng.map(v => lab("eng", v)).join(" or ") || "No contract type picked",
-    lab("where", f.where), lab("posted", f.posted), f.clr !== "any" ? lab("clr", f.clr) : null, f.rate !== "any" ? lab("rate", f.rate) : null, f.ir35 !== "any" ? "Outside IR35 only" : null].filter(Boolean).join(" · ");
+    lab("where", f.where), lab("posted", f.posted), f.clr !== "any" ? lab("clr", f.clr) : null, f.applied === "show" ? "Applied jobs shown" : null, f.rate !== "any" ? lab("rate", f.rate) : null, f.ir35 !== "any" ? "Outside IR35 only" : null].filter(Boolean).join(" · ");
 }
 function renderResults() {
   const [ex, un] = split(F);
@@ -541,6 +605,8 @@ function renderResults() {
   const n = ex.length;
   $("#h-res").textContent = n === 0 ? "No jobs match all your rules" : `${n.toLocaleString("en-GB")} job${n === 1 ? "" : "s"} match${n === 1 ? "es" : ""} your rules`;
   $("#rules").textContent = "Your rules: " + rulesText(F);
+  const hl = $("#hiddenline"); hl.hidden = !HIDDEN;
+  hl.innerHTML = HIDDEN ? `${HIDDEN} job${HIDDEN === 1 ? "" : "s"} you applied to ${HIDDEN === 1 ? "is" : "are"} hidden. <button type="button" class="famlink" data-showapplied="1">Show ${HIDDEN === 1 ? "it" : "them"}</button>` : "";
   const byFam = {}; ex.forEach(j => byFam[j.family] = (byFam[j.family] || 0) + 1);
   $("#fams").innerHTML = n && !F.q && F.fam.length !== 1 ? `<span class="muted">By job family:</span> ` + Object.entries(byFam).sort((a, b) => b[1] - a[1])
     .map(([f, c]) => `<button type="button" class="famlink" data-onlyfam="${esc(f)}">${esc(f)} (${c})</button>`).join(" ") : "";
@@ -616,7 +682,8 @@ function renderJob(id) {
   const r = rules(j, F), stated = v => v && v !== "Not stated" ? esc(v) : `<span class="unk">Not stated</span>`;
   box.innerHTML = `<article class="view" aria-labelledby="h-job">
     <div><h1 id="h-job" tabindex="-1">${esc(j.title)}</h1><p class="lede">${whoText(j)}</p></div>
-    <div class="actions">${saveBtn(j)}<button type="button" class="btn quiet" data-goto="h-ad">Read the advert</button></div>
+    ${mineHTML(j)}
+    <div class="actions">${appliedBtn(j)}${saveBtn(j)}<button type="button" class="btn quiet" data-goto="h-ad">Read the advert</button></div>
     <section class="box" aria-labelledby="h-ess"><h2 id="h-ess">The essentials</h2>
       <dl class="facts">
         <dt>Pay</dt><dd>${payCell(j)}</dd>
@@ -634,7 +701,7 @@ function renderJob(id) {
     <section class="view" aria-labelledby="h-ad"><h2 id="h-ad" tabindex="-1">The advert</h2><p class="note muted" id="ad-note" hidden></p><div class="advert" id="advert">Loading the advert…</div></section>
     <section class="box" aria-labelledby="h-apply"><h2 id="h-apply">Ready to apply?</h2>
       <p>Applications go through ${esc(j.sourceName)}, so the recruiter gets your application directly.</p>
-      <div class="actions"><a class="btn primary big" href="${esc(j.url)}" target="_blank" rel="noopener">Apply on ${esc(j.sourceName)}<span class="vh"> (opens in a new tab)</span> ↗</a></div></section>
+      <div class="actions"><a class="btn primary big" href="${esc(j.url)}" target="_blank" rel="noopener" data-apply="${j.id}">Apply on ${esc(j.sourceName)}<span class="vh"> (opens in a new tab)</span> ↗</a></div></section>
     <details class="src" id="prov"><summary>Where each label came from</summary><dl class="facts" id="prov-list"><dt>Loading</dt><dd>…</dd></dl></details>
     <section class="box" aria-labelledby="h-more"><h2 id="h-more">More you can do</h2>
       <div class="actions">
@@ -669,7 +736,7 @@ function panelHTML(j) {
     ${j.flags.length ? `<p class="flag"><b>Check before you apply:</b> ${esc(j.flags.join(". "))}.</p>` : ""}
     <h4 id="ad-h-${j.id}">The advert</h4>
     <div class="advert" aria-labelledby="ad-h-${j.id}">Loading the advert…</div>
-    <div class="actions"><a class="btn primary" href="${esc(j.url)}" target="_blank" rel="noopener">Apply on ${esc(j.sourceName)}<span class="vh"> (opens in a new tab)</span> ↗</a>
+    <div class="actions"><a class="btn primary" href="${esc(j.url)}" target="_blank" rel="noopener" data-apply="${j.id}">Apply on ${esc(j.sourceName)}<span class="vh"> (opens in a new tab)</span> ↗</a>
       <button type="button" class="btn quiet" data-collapse="${j.id}">Close job<span class="vh">: ${esc(j.title)}</span></button>
       <a class="btn quiet" href="#job-${j.id}" data-open="${j.id}">More: diary, similar jobs<span class="vh"> for ${esc(j.title)}</span></a></div>`;
 }
@@ -723,6 +790,12 @@ function renderSaved() {
       <div class="field"><label for="st-${s.id}">Where are you with it?</label><select id="st-${s.id}" data-stage="${s.id}">${STAGES.map(x => `<option${x === s.stage ? " selected" : ""}>${x}</option>`).join("")}</select></div>
       <div class="actions">${live ? `<a class="btn primary" href="#job-${s.id}">View job<span class="vh">: ${esc(s.title)}</span></a>` : ""}<button type="button" class="btn quiet" data-unsave="${s.id}">Remove<span class="vh">: ${esc(s.title)}</span></button></div></li>`;
   }).join("") : `<li class="box"><p>Nothing saved yet. Press Save on any job and it will be kept here.</p><p><a href="#find">Find work</a></p></li>`;
+  const ap = Object.entries(applied).sort((a, b) => b[1].at - a[1].at);
+  $("#applied-list").innerHTML = ap.length ? ap.map(([id, a]) => `<li class="card"><p class="mine applied">✓ Applied ${esc(dayText(a.at))}${a.src ? ` on ${esc(a.src)}` : ""}</p>
+      <h3>${esc(a.title)}</h3>${a.who ? `<p>${esc(a.who)}</p>` : ""}
+      <div class="actions">${BYID[id] ? `<a class="btn" href="#job-${BYID[id].id}">View job<span class="vh">: ${esc(a.title)}</span></a>` : `<a class="btn" href="${esc(a.url)}" target="_blank" rel="noopener">Original advert<span class="vh"> (opens in a new tab)</span> ↗</a>`}
+      <button type="button" class="btn quiet" data-unapply="${id}">Not applied after all<span class="vh">: ${esc(a.title)}</span></button></div></li>`).join("")
+    : `<li class="box"><p>None yet. Press Mark applied on a job, or Yes, I applied after you open one.</p></li>`;
   $("#search-list").innerHTML = searches.length ? searches.map(x => {
     const fresh = split(x.f)[0].filter(j => !x.seen.includes(j.id)).length;
     return `<li class="card"><h3>${esc(x.name)}</h3>
@@ -784,8 +857,22 @@ let st; addEventListener("scroll", () => { clearTimeout(st); st = setTimeout(() 
 
 /* ---------- Clicks ---------- */
 document.addEventListener("click", e => {
-  const b = e.target.closest("button, a[data-open]"); if (!b) return;
+  const b = e.target.closest("button, a[data-open], a[data-apply]"); if (!b) return;
   const d = b.dataset;
+  if (d.apply) {   // the link still opens the job site; we just remember you went there
+    const j = BYID[d.apply];
+    if (j && !appliedFor(j)) { opened[j.id] = { at: Date.now(), src: j.sourceName }; keepMine(); setTimeout(() => refreshMine(j.id), 300); }
+    return;
+  }
+  if (d.applied) {
+    const j = BYID[d.applied], on = d.toggle ? !appliedFor(j) : true;
+    setApplied(j, on); refreshMine(j.id);
+    const f = $(`[data-applied="${j.id}"][data-toggle]`); if (f) f.focus({ preventScroll: true });
+    say(on ? (F.applied === "show" ? "Marked as applied." : "Marked as applied. It will be hidden next time you search.") : "No longer marked as applied.");
+  }
+  if (d.notyet) { const j = BYID[d.notyet]; idsOf(j).forEach(i => { if (opened[i]) opened[i].asked = true; }); keepMine(); refreshMine(j.id); say("Okay. Left as not applied."); }
+  if (d.showapplied) { F.applied = "show"; store.set("search_v3", F); drawOptions(); renderResults(); $("#h-res").focus(); say("Showing jobs you applied to. " + $("#h-res").textContent); }
+  if (d.unapply) { delete applied[d.unapply]; keepMine(); renderSaved(); $("#h-ap").setAttribute("tabindex", "-1"); $("#h-ap").focus(); say("No longer marked as applied."); }
   if (d.open) store.set("last_job", d.open);
   if (d.expand) toggleJob(d.expand);
   if (d.collapse) { toggleJob(d.collapse, false); const c = $("#card-" + d.collapse); if (c) { c.scrollIntoView({ block: "nearest" }); $(`[data-expand="${d.collapse}"]`).focus({ preventScroll: true }); } }
@@ -834,7 +921,12 @@ document.addEventListener("click", e => {
 });
 document.addEventListener("change", e => {
   const s = e.target.closest("[data-stage]");
-  if (s) { const x = saved.find(v => v.id === s.dataset.stage); x.stage = s.value; persist(); say(`Marked as ${s.value}.`); }
+  if (s) {
+    const x = saved.find(v => v.id === s.dataset.stage); x.stage = s.value; persist();
+    if (["Applied", "Recruiter call", "Interview", "Offer"].includes(s.value) && !appliedFor(BYID[x.id]) && !applied[x.id]) {
+      applied[x.id] = { at: Date.now(), title: x.title, who: x.who, url: x.url, src: (BYID[x.id] || {}).sourceName || "" }; keepMine(); renderSaved(); }
+    say(`Marked as ${s.value}.`);
+  }
 });
 
 /* ---------- Load data ---------- */
@@ -845,7 +937,7 @@ function adapt(x, src) {
     url: x.apply_url || x.job_url, family: x.family, engagement: x.engagement || "Not stated", hours: x.hours, duration: x.duration, start: x.start,
     rate_min: x.rate_min, rate_max: x.rate_max, unit: x.currency === "GBP" ? x.pay_period : null, ir35: x.ir35 || "Not stated", clr: x.clearance || "", ai: x.ai || "",
     attendance: x.attendance || "Not stated", age: x.published_at ? Math.max(0, Math.floor((Date.now() - new Date(x.published_at)) / 864e5)) : null,
-    first_detected: x.first_detected_at, dup: x.dup_group, also: [], when: x.published_at || x.first_detected_at || "",
+    first_detected: x.first_detected_at, dup: x.dup_group, also: [], ids: [], repost: x.repost_of || "", when: x.published_at || x.first_detected_at || "",
     sourceName: s.org_kind === "job_board" ? s.org_name : (s.org_name || "the employer's site"), kind: s.org_kind, orgName: s.org_name || "the employer",
     tender: s.org_kind === "public_sector",
     flags: (x.issues || []).filter(i => /conflict|visit/i.test(i)).slice(0, 2).concat(x.stale ? ["The source didn't answer at the last check, so this may be out of date"] : []) };
@@ -860,11 +952,11 @@ drawOptions(); counts();
     TENDERS = all.filter(j => j.tender); SOURCES = sources; STATUS = status;
     J = [];
     for (const j of all.filter(j => !j.tender)) {
-      if (j.dup && seen[j.dup]) { if (!seen[j.dup].also.includes(j.sourceName)) seen[j.dup].also.push(j.sourceName); continue; }
+      if (j.dup && seen[j.dup]) { const k = seen[j.dup]; k.ids.push(j.id); if (j.repost) k.ids.push(j.repost); if (!k.also.includes(j.sourceName) && j.sourceName !== k.sourceName) k.also.push(j.sourceName); continue; }
       if (j.dup) seen[j.dup] = j; J.push(j);
     }
     J.sort((a, b) => b.when.localeCompare(a.when));   // newest first, so the morning view starts with what's fresh
-    J.forEach(j => BYID[j.id] = j);
+    J.forEach(j => { BYID[j.id] = j; j.ids.forEach(i => { if (!BYID[i]) BYID[i] = j; }); });   // every copy of a job points at its one card
     const lr = status.last_run || {}, fails = status.partial_failures || [];
     const live = sources.filter(s => s.status === "active" && s.last_success_at), by = {};
     live.forEach(s => by[s.org_kind] = (by[s.org_kind] || 0) + 1);
