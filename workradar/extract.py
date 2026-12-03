@@ -280,6 +280,22 @@ _SC = re.compile(r"\bSC[ -]?(clear(ed|ance)?|vetted|vetting|level|eligible|eligi
 _BPSS = re.compile(r"\bBPSS\b|\bbaseline personnel security\b|\bNPPV|\bCTC (clear|vett|level)", re.I)
 
 
+_AI_TERMS = [("AI", re.compile(r"(?<![A-Za-z0-9])AI(?![A-Za-z0-9])")),
+             ("GenAI", re.compile(r"\bgen(?:erative)?[\s-]?AI\b", re.I)),
+             ("LLMs", re.compile(r"\bLLMs?\b|large language models?", re.I)),
+             ("machine learning", re.compile(r"\bmachine learning\b|\bML\b(?!\s*\d)")),
+             ("Copilot", re.compile(r"\bcopilot\b", re.I)),
+             ("ChatGPT", re.compile(r"\bchat\s?gpt\b|\bopenai\b", re.I)),
+             ("agentic AI", re.compile(r"\bagentic\b|\bAI agents?\b", re.I))]
+
+
+def ai_mentions(title, text):
+    """Which AI words the title or advert uses ('AI, Copilot'), or ''. 'AI' must be in capitals so words like 'said' never count."""
+    t = f"{title or ''}\n{text or ''}"
+    t = re.sub(r"artificial intelligence", "AI", t, flags=re.I)
+    return ", ".join(name for name, rx in _AI_TERMS if rx.search(t))
+
+
 def clearance(title, text):
     """'DV', 'SC', 'BPSS' or '' (none mentioned). Case matters for SC and DV so ordinary words never match."""
     t = f"{title or ''}\n{text or ''}"
