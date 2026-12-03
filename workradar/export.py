@@ -6,6 +6,7 @@ from pathlib import Path
 
 from . import db as D
 from .extract import EUROPE_FAMILIES, EUROPE_RX, ai_mentions, clearance
+from .shortlist import fit
 from .taxonomy import classify
 
 OLD_FAMILY = {"AI, automation & transformation": "AI & automation", "Delivery & programme": "Delivery & agile"}
@@ -26,7 +27,7 @@ def jobs(db, days=30):
                           JOIN sources s USING(source_id) JOIN organisations o ON o.org_id=s.org_id
                           WHERE j.is_fixture=0 AND (j.listing_status='listed' OR j.last_observed_at > ?)
                           ORDER BY j.first_detected_at DESC""", (since,)).fetchall()
-    out = []
+    out, now = [], D.now()
     for r in rows:
         d = dict(r)
         if d["country_eligibility"] == "Outside UK":
@@ -39,6 +40,7 @@ def jobs(db, days=30):
         d["ai"] = ai_mentions(d["title"], d["description"])   # "AI mentioned" tag; the full advert, before it is shortened below
         d["description"] = (d["description"] or "")[:6000]
         d["family"] = classify(d["title"])[0] or OLD_FAMILY.get(d["family"], d["family"])   # always the current family names
+        d["fit"], d["fit_why"] = fit(d, now)   # daily shortlist: how well it fits the owner's areas, with plain reasons
         d["changes"] = [dict(c) for c in db.execute("SELECT at, kind, old_value, new_value FROM job_changes WHERE job_id=? AND kind!='detected' ORDER BY at", (d["job_id"],))]
         out.append(d)
     return out

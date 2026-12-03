@@ -395,3 +395,50 @@ class KeyedBoards(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Shortlist(unittest.TestCase):
+    """Daily shortlist (3 Dec 2026): fit score for the owner's areas, contracts only, every point with a reason."""
+    def job(self, title, **kw):
+        j = dict(title=title, family=None, engagement="Day-rate contract", currency="GBP", pay_period="day", rate_min=550,
+                 rate_max=600, ir35="Outside IR35", attendance="Remote", published_at=T0.isoformat(), source_kind="agency",
+                 stale=0, ai="", employer_name=None)
+        j.update(kw)
+        return j
+
+    def test_29_fit_scores_his_areas_and_skips_the_rest(self):
+        from workradar.shortlist import fit
+        now = T0 + dt.timedelta(hours=2)
+        ba, why = fit(self.job("Senior Business Analyst"), now)
+        self.assertGreater(ba, 80)
+        self.assertEqual(why[:2], ["Business analysis role", "Day-rate contract"])
+        self.assertIn("Outside IR35", why)
+        self.assertIn("New today", why)
+        self.assertGreater(fit(self.job("Scrum Master"), now)[0], 0)
+        self.assertGreater(fit(self.job("DesignOps Lead", attendance="Hybrid"), now)[0], 0)
+        self.assertEqual(fit(self.job("AI Business Analyst"), now)[1][0], "AI + business analysis role")
+        for title in ("Machine Learning Engineer", "Senior AI Engineer", "Data Scientist", "Account Executive", "Chef"):
+            self.assertEqual(fit(self.job(title), now)[0], 0, title)
+        self.assertEqual(fit(self.job("Business Analyst", engagement="Permanent"), now)[0], 0)
+        # Stated facts rank higher than unknowns, fresher ranks higher than older.
+        vague = fit(self.job("Business Analyst", engagement="Not stated", rate_min=None, rate_max=None, ir35="Not stated",
+                             attendance="Not stated"), now)[0]
+        old = fit(self.job("Senior Business Analyst", published_at=(T0 - dt.timedelta(days=10)).isoformat()), now)[0]
+        self.assertLess(vague, ba)
+        self.assertLess(old, ba)
+
+    def test_30_site_check_blocks_an_empty_site(self):
+        from workradar import sitecheck
+        from pathlib import Path
+        web = Path(tempfile.mkdtemp())
+        (web / "data").mkdir()
+        (web / "index.html").write_text("<html><script></script></html>")
+        for name in ("status", "sources"):
+            (web / "data" / f"{name}.json").write_text("{}" if name == "status" else "[]")
+        (web / "data" / "jobs.json").write_text(json.dumps([]))
+        self.assertTrue(any("listed jobs" in p for p in sitecheck.problems(web)))
+        jobs = [dict(job_id=str(i), listing_status="listed", fit=50 if i == 0 else 0) for i in range(600)]
+        (web / "data" / "jobs.json").write_text(json.dumps(jobs))
+        self.assertEqual(sitecheck.problems(web), [])
+        (web / "data" / "jobs.json").write_text("{broken")
+        self.assertTrue(sitecheck.problems(web))

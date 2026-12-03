@@ -66,6 +66,9 @@ jobs:
           git init -q -b state && git add -A
           git -c user.name="work-radar bot" -c user.email="actions@users.noreply.github.com" commit -qm "state $(date -u +%FT%TZ)"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" state:state
+      # Never publish a broken or empty site: if this fails, the deploy is skipped and the last good site stays up.
+      - name: Check the site before it goes live
+        run: python -m workradar.sitecheck
       - uses: actions/upload-pages-artifact@v3
         with: { path: web }
   deploy:
