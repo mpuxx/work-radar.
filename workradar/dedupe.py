@@ -4,6 +4,10 @@
 * Agency advert with the client hidden: grouped only with the SAME agency's adverts (same title,
   town and rate). Two agencies with "Business Analyst, London" are never merged: they may be
   different clients.
+* Cross-source: the same employer or agency, the same title, on two different sources (e.g. an agency's
+  own site and Reed, or Jooble and the employer's own board). Joined only when the towns agree, or the
+  rates agree, or one side gives no real town ("United Kingdom", blank). Never when both rates are known
+  and differ, and never two different organisations.
 * Repost: same source, new advert id, same employer/agency + title + town, appearing within
   30 days of the earlier one leaving the listing.
 """
@@ -40,12 +44,90 @@ def key(j):
     return "a:" + D.sha(ag, norm_title(j["title"]), town(j["location"]), j["rate_min"], j["rate_max"])
 
 
+VAGUE = {"", "uk", "united kingdom", "gb", "great britain", "england", "global", "remote", "worldwide", "europe", "emea"}
+
+
+def _org(j):
+    return norm_org(j["employer_name"] or j["agency_name"] or "")
+
+
+def _same_org(a, b):
+    """Same organisation: equal names, or one name is the other plus extra words ("reed" / "reed technology")."""
+    if not a or not b:
+        return False
+    return a == b or (a + " ").startswith(b + " ") or (b + " ").startswith(a + " ")
+
+
+def _place(j):
+    t = town(j["location"])
+    return "" if t in VAGUE else t
+
+
+def _rate(j):
+    return j["rate_min"] if j["rate_min"] is not None else j["rate_max"]
+
+
+def _compatible(a, b):
+    ra, rb = _rate(a), _rate(b)
+    if ra is not None and rb is not None and abs(ra - rb) > 0.5:
+        return False
+    ta, tb = _place(a), _place(b)
+    if ra is not None and ra == rb:
+        return True
+    if not ta or not tb:
+        return True
+    return ta == tb or ta in tb or tb in ta
+
+
+def cross_source(rows, base):
+    """Union-find over the per-key groups, joining the same advert seen on different sources.
+    base: {job_id: key}. Returns {key: root key}; all adverts sharing a key move together."""
+    parent = {}
+
+    def find(k):
+        while parent.get(k, k) != k:
+            parent[k] = parent.get(parent[k], parent[k])
+            k = parent[k]
+        return k
+
+    def union(a, b):
+        ra, rb = find(a), find(b)
+        if ra != rb:
+            lo, hi = sorted((ra, rb))     # smallest key wins, so the group id is stable run to run
+            parent[hi] = lo
+
+    by_title = {}
+    for r in rows:
+        nt = norm_title(r["title"])
+        if nt and _org(r):
+            by_title.setdefault(nt, []).append(r)
+    for members in by_title.values():
+        if len(members) < 2 or len({m["source_id"] for m in members}) < 2:
+            continue
+        for i, a in enumerate(members):
+            best = {}
+            for b in members[i + 1:]:
+                if b["source_id"] == a["source_id"] or not _same_org(_org(a), _org(b)) or not _compatible(a, b):
+                    continue
+                # a vague advert ("United Kingdom") joins one partner per source, preferring a UK one
+                prev = best.get(b["source_id"])
+                uk = bool(re.search(r"\b(uk|united kingdom|london|england|gb)\b", (b["location"] or "").lower()))
+                if prev is None or (uk and not prev[1]):
+                    best[b["source_id"]] = (b, uk)
+            for b, _ in best.values():
+                union(base[a["job_id"]], base[b["job_id"]])
+    return {k: find(k) for k in set(base.values())}
+
+
 def assign(db):
     rows = db.execute("SELECT job_id, source_id, title, location, employer_name, agency_name, rate_min, rate_max, "
                       "first_detected_at, listing_status, dup_group FROM jobs").fetchall()
+    base = {r["job_id"]: key(r) for r in rows}
+    live = [r for r in rows if r["listing_status"] == "listed"]
+    joined = cross_source(live, base)
     groups = {}
     for r in rows:
-        groups.setdefault(key(r), []).append(r)
+        groups.setdefault(joined[base[r["job_id"]]], []).append(r)
     changed = 0
     for k, members in groups.items():
         gid = k if len(members) > 1 else None
