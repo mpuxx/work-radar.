@@ -430,7 +430,7 @@ def reed(src, get=http.get_json, detail_cache=None):
     return out
 
 
-JOOBLE_BA = [("business analyst contract", 3), ("business analyst", 2), ("digital business analyst", 1), ("AI business analyst", 1),
+JOOBLE_BA = [("business analyst contract", 3), ("business analyst", 2), ("AI business analyst", 2), ("GenAI business analyst", 1),
              ("BA contract", 1)]   # 8 requests a run; the rest of the run's budget rotates through every other term
 
 
@@ -598,7 +598,7 @@ def arbeitnow(src, get=http.get_json):
 
 
 # ---------------- aggregator APIs with free keys ----------------
-ADZUNA_BA = [("business analyst", 6), ("digital business analyst", 1), ("AI business analyst", 1), ("technical business analyst", 1),
+ADZUNA_BA = [("business analyst", 6), ("AI business analyst", 2), ("AI analyst", 1), ("technical business analyst", 1),
              ("business systems analyst", 1), ("senior business analyst", 1), ("design operations", 1),
              ("DesignOps", 1)]   # 14 requests a run
 

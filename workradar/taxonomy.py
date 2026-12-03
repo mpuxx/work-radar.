@@ -163,15 +163,19 @@ def batch(terms, size, slot):
 # Business analysis is the owner's priority: these are searched on every job-board run (with extra pages), before the
 # rotating batch of all other terms. Title matching above still decides what is kept.
 BA_PRIORITY = [
-    "business analyst", "BA", "business analysis", "digital business analyst", "AI business analyst", "senior business analyst",
+    "business analyst", "BA", "business analysis", "AI business analyst", "digital business analyst", "senior business analyst",
     "lead business analyst", "technical business analyst", "data business analyst", "business systems analyst",
+    "AI BA", "GenAI business analyst", "generative AI business analyst", "AI ML business analyst", "machine learning business analyst",
+    "data and AI business analyst", "AI product analyst", "AI analyst", "AI transformation business analyst",
+    "AI automation business analyst", "intelligent automation business analyst", "LLM business analyst", "Copilot business analyst",
+    "AI solutions analyst", "AI requirements analyst", "agentic AI business analyst", "AI data analyst", "AI governance analyst",
     "business process analyst", "systems analyst", "requirements analyst", "functional analyst", "process analyst",
     "agile business analyst", "product analyst", "business change analyst", "CRM business analyst", "Salesforce business analyst",
     "ERP business analyst", "SAP business analyst", "Dynamics business analyst", "ServiceNow business analyst",
     "data migration business analyst", "regulatory business analyst", "finance business analyst", "insurance business analyst",
     "payments business analyst", "public sector business analyst", "NHS business analyst", "GDS business analyst",
 ]
-BA_CORE = 12   # the first 12 are searched every run; the narrower ones after them rotate a few per run
+BA_CORE = 30   # the first 30 (incl. every AI BA variant) are searched every run; the narrower ones after them rotate a few per run
 
 
 def ba_terms(slot, extra=5):
@@ -184,6 +188,6 @@ DESIGNOPS_PRIORITY = ["design operations", "DesignOps", "design ops", "design pr
                       "design producer", "creative operations", "research operations"]
 
 # How many result pages to read per board query for the broadest BA terms (others get one page).
-BA_PAGES = {"business analyst": 10, "BA": 4, "business analysis": 3, "senior business analyst": 3, "systems analyst": 3,
-            "digital business analyst": 2, "AI business analyst": 2, "technical business analyst": 2, "business systems analyst": 2,
+BA_PAGES = {"business analyst": 10, "BA": 4, "AI business analyst": 4, "AI analyst": 2, "AI BA": 2, "business analysis": 3, "senior business analyst": 3, "systems analyst": 3,
+            "digital business analyst": 2, "technical business analyst": 2, "business systems analyst": 2,
             "lead business analyst": 2, "process analyst": 2}
