@@ -363,6 +363,14 @@ const DEFAULT = { q: "", fam: [], eng: ["day", "fixed", "temp"], where: "any", p
 let F = Object.assign(clone(DEFAULT), store.get("search_v3", {}));
 if (!Array.isArray(F.fam)) F.fam = [];
 if (!Array.isArray(F.eng)) F.eng = clone(DEFAULT.eng);
+// A link can start a clean search: ?reset=1 clears saved filters; ?q=AI+business+analyst also sets the job title.
+(() => {
+  const u = new URLSearchParams(location.search);
+  if (u.has("reset") || u.has("q")) {
+    F = clone(DEFAULT); F.q = (u.get("q") || "").slice(0, 80); store.set("search_v3", F);
+    history.replaceState(null, "", location.pathname + (location.hash || "#find"));
+  }
+})();
 let J = [], BYID = {}, STATUS = null, SHOWN = 20, LASTEX = [];
 let saved = store.get("saved", []), searches = store.get("searches", []), diary = store.get("diary", []), reports = store.get("reports", []);
 const STAGES = ["Saved", "Applied", "Recruiter call", "Interview", "Offer", "Not for me"];
@@ -378,6 +386,29 @@ function drawOptions() {
   }
   $("#q").value = F.q;
   if (F.rate !== "any" || F.ir35 !== "any" || F.fam.length) $("#more").open = true;
+}
+// Typo help: a word in the search that no job title uses is swapped for the most common title word one letter away ("Au" -> "AI").
+let VOCAB = null;
+function didYouMean(q) {
+  if (!q || !J.length) return "";
+  if (!VOCAB) { VOCAB = new Map(); J.forEach(j => norm(j.title).forEach(w => VOCAB.set(w, (VOCAB.get(w) || 0) + 1))); }
+  const near = (a, b) => {   // one letter changed, added or removed
+    if (Math.abs(a.length - b.length) > 1 || a === b) return false;
+    let i = 0, j = 0, d = 0;
+    while (i < a.length && j < b.length) { if (a[i] === b[j]) { i++; j++; continue; } if (++d > 1) return false;
+      if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; } }
+    return d + (a.length - i) + (b.length - j) <= 1;
+  };
+  let changed = false;
+  const out = q.trim().split(/\s+/).map(w => {
+    const k = norm(w).join(" ");
+    if (!k || k.includes(" ") || VOCAB.has(k)) return w;
+    let best = "", c = 0;
+    VOCAB.forEach((n, v) => { if (n > c && near(k, v)) { best = v; c = n; } });
+    if (!best) return w;
+    changed = true; return best.length <= 3 ? best.toUpperCase() : best;
+  });
+  return changed ? out.join(" ") : "";
 }
 function readForm() {
   const f = { q: $("#q").value.trim() };
@@ -519,11 +550,14 @@ function renderResults() {
   $("#showmore").textContent = `Show ${Math.min(20, n - SHOWN)} more jobs (${n - SHOWN} left)`;
   const em = $("#empty"); em.hidden = n > 0;
   if (!n) {
+    const fix = didYouMean(F.q), nClean = split(Object.assign(clone(DEFAULT), { q: F.q }))[0].length;
     const tries = [["posted", "7", "Last 7 days"], ["posted", "any", "Any posting date"], ["where", "hybrid", "Remote or hybrid"], ["where", "any", "Anywhere in the UK"],
       ["clr", "any", "Any clearance"], ["rate", "any", "Any day rate"], ["ir35", "any", "Any IR35"]]
       .filter(([k, v]) => F[k] !== v).map(([k, v, l]) => { const g = clone(F); g[k] = v; return [k, v, l, split(g)[0].length]; }).filter(x => x[3] > 0);
     const seen = new Set(), best = tries.filter(x => !seen.has(x[0]) && seen.add(x[0])).slice(0, 3);
     em.innerHTML = `<p>We checked ${J.length.toLocaleString("en-GB")} live roles. None meets every rule. We never sneak in roles that break your rules.</p>` +
+      (fix ? `<p><b>Did you mean "${esc(fix)}"?</b></p><div class="actions"><button type="button" class="btn primary" data-fixq="${esc(fix)}">Search for "${esc(fix)}"</button></div>` : "") +
+      (nClean ? `<div class="actions"><button type="button" class="btn${fix ? "" : " primary"}" data-resetall="1">Clear all filters (${nClean} job${nClean === 1 ? "" : "s"} with your job title)</button></div>` : "") +
       (best.length ? `<p><b>Change one rule?</b></p><div class="actions">${best.map(([k, v, l, c]) =>
         `<button type="button" class="btn" data-relax="${k}" data-v="${v}">Use "${esc(l)}" (${c} job${c === 1 ? "" : "s"})</button>`).join("")}</div>` : `<p>Try a shorter job title.</p>`);
   }
@@ -764,6 +798,8 @@ document.addEventListener("click", e => {
   }
   if (d.goto) { const t = document.getElementById(d.goto); t.scrollIntoView({ behavior: motionOK() ? "smooth" : "auto" }); t.focus({ preventScroll: true }); }
   if (d.onlyfam) { F.q = ""; F.fam = [d.onlyfam]; store.set("search_v3", F); SHOWN = 20; drawOptions(); renderResults(); $("#h-res").focus(); say(`Showing ${d.onlyfam}. ` + $("#h-res").textContent); }
+  if (d.fixq) { F.q = d.fixq; store.set("search_v3", F); SHOWN = 20; drawOptions(); renderResults(); $("#h-res").focus(); say("Searching for " + d.fixq + ". " + $("#h-res").textContent); }
+  if (d.resetall) { F = Object.assign(clone(DEFAULT), { q: F.q }); store.set("search_v3", F); SHOWN = 20; drawOptions(); renderResults(); $("#h-res").focus(); say("Filters cleared. " + $("#h-res").textContent); }
   if (d.relax) { F[d.relax] = d.v; store.set("search_v3", F); drawOptions(); renderResults(); $("#h-res").focus(); say("Rule changed. " + $("#h-res").textContent); }
   if (d.diary) { const open = b.getAttribute("aria-expanded") === "true"; b.setAttribute("aria-expanded", String(!open)); $("#slot-diary").innerHTML = open ? "" : diaryForm(BYID[d.diary]); if (!open) $("#d-type").focus(); }
   if (d.report) { const open = b.getAttribute("aria-expanded") === "true"; b.setAttribute("aria-expanded", String(!open)); $("#slot-report").innerHTML = open ? "" : reportForm(BYID[d.report]); if (!open) $("#r-field").focus(); }
