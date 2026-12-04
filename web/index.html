@@ -272,6 +272,7 @@ footer .wrap { display: grid; gap: .5rem }
         <p class="rules" id="fams"></p>
         <p class="hiddenline" id="hiddenline" hidden></p>
       </div>
+      <div class="box" id="widen" hidden></div>
       <ol class="cards" id="exact"></ol>
       <div class="actions" id="morebox" hidden><button type="button" class="btn" id="showmore">Show 20 more jobs</button></div>
       <div class="box" id="empty" hidden></div>
@@ -653,6 +654,8 @@ function rulesText(f) {
   return [[f.q && `"${f.q}"`, ...f.fam].filter(Boolean).join(" or ") || "All 11 job families", f.eng.map(v => lab("eng", v)).join(" or ") || "No contract type picked",
     lab("where", f.where), lab("posted", f.posted), f.clr !== "any" ? lab("clr", f.clr) : null, f.applied === "show" ? "Applied jobs shown" : null, f.rate !== "any" ? lab("rate", f.rate) : null, f.ir35 !== "any" ? "Outside IR35 only" : null].filter(Boolean).join(" · ");
 }
+const FEW = 10;
+let MAYBE_TOUCHED = false;
 function renderResults() {
   const [ex, un] = split(F);
   LASTEX = ex;
@@ -670,26 +673,33 @@ function renderResults() {
   $("#morebox").hidden = n <= SHOWN;
   $("#showmore").textContent = `Show ${Math.min(20, n - SHOWN)} more jobs (${n - SHOWN} left)`;
   const em = $("#empty"); em.hidden = n > 0;
+  // One-click ways to see more: each changes one rule and says how many jobs it would show.
+  const tries = n >= FEW ? [] : [["where", "hybrid", "Remote or hybrid"], ["where", "any", "Anywhere in the UK"], ["posted", "7", "Last 7 days"], ["posted", "any", "Any posting date"],
+      ["clr", "any", "Any clearance"], ["rate", "any", "Any day rate"], ["ir35", "any", "Any IR35"], ["eng", ["day", "fixed", "temp"], "All contract types"]]
+      .filter(([k, v]) => JSON.stringify(F[k]) !== JSON.stringify(v)).map(([k, v, l]) => { const g = clone(F); g[k] = clone(v); return [k, v, l, split(g)[0].length]; }).filter(x => x[3] > n)
+      .sort((a, b) => b[3] - a[3]);
+  const seen = new Set(), best = tries.filter(x => !seen.has(x[0]) && seen.add(x[0])).slice(0, 3);
+  const relaxBtn = ([k, v, l, c]) => `<button type="button" class="btn" data-relax="${k}" data-v="${esc(JSON.stringify(v))}">${esc(l)} (${c} job${c === 1 ? "" : "s"})</button>`;
+  const wd = $("#widen"); wd.hidden = !(n > 0 && best.length);
+  wd.innerHTML = wd.hidden ? "" : `<p><b>Only ${n} so far. See more with one change:</b></p><div class="actions">${best.map(relaxBtn).join("")}</div>`;
   if (!n) {
     const fix = didYouMean(F.q), nClean = split(Object.assign(clone(DEFAULT), { q: F.q }))[0].length;
-    const tries = [["posted", "7", "Last 7 days"], ["posted", "any", "Any posting date"], ["where", "hybrid", "Remote or hybrid"], ["where", "any", "Anywhere in the UK"],
-      ["clr", "any", "Any clearance"], ["rate", "any", "Any day rate"], ["ir35", "any", "Any IR35"]]
-      .filter(([k, v]) => F[k] !== v).map(([k, v, l]) => { const g = clone(F); g[k] = v; return [k, v, l, split(g)[0].length]; }).filter(x => x[3] > 0);
-    const seen = new Set(), best = tries.filter(x => !seen.has(x[0]) && seen.add(x[0])).slice(0, 3);
     const sl = shortlist().list.length;
     em.innerHTML = `<p>We checked ${J.length.toLocaleString("en-GB")} live roles. None meets every rule. We never sneak in roles that break your rules.</p>` +
       (sl ? `<p><a class="shortlink" href="#short">Or see today's shortlist: ${sl} best-fit contract${sl === 1 ? "" : "s"} for you</a></p>` : "") +
       (fix ? `<p><b>Did you mean "${esc(fix)}"?</b></p><div class="actions"><button type="button" class="btn primary" data-fixq="${esc(fix)}">Search for "${esc(fix)}"</button></div>` : "") +
       (nClean ? `<div class="actions"><button type="button" class="btn${fix ? "" : " primary"}" data-resetall="1">Clear all filters (${nClean} job${nClean === 1 ? "" : "s"} with your job title)</button></div>` : "") +
-      (best.length ? `<p><b>Change one rule?</b></p><div class="actions">${best.map(([k, v, l, c]) =>
-        `<button type="button" class="btn" data-relax="${k}" data-v="${v}">Use "${esc(l)}" (${c} job${c === 1 ? "" : "s"})</button>`).join("")}</div>` : `<p>Try a shorter job title.</p>`);
+      (best.length ? `<p><b>Change one rule?</b></p><div class="actions">${best.map(relaxBtn).join("")}</div>` : `<p>Try a shorter job title.</p>`);
   }
   $("#maybe").hidden = un.length === 0;
+  // With only a few exact matches, the roles that might match are shown open, not tucked away.
+  if (n < FEW && un.length && !MAYBE_TOUCHED) $("#maybe").open = true;
   $("#maybe-sum").textContent = `Might match, but details are missing (${un.length})`;
   $("#unknown").innerHTML = $("#maybe").open ? un.slice(0, 40).map(card).join("") + (un.length > 40 ? `<li class="muted">Showing 40 of ${un.length}. Add more rules to narrow these down.</li>` : "") : "";
-  $("#uptodate").hidden = n > SHOWN;
+  $("#uptodate").hidden = n > SHOWN || n < FEW;
   $("#dirty").hidden = true;
 }
+$("#maybe").querySelector("summary").addEventListener("click", () => { MAYBE_TOUCHED = true; });
 $("#maybe").addEventListener("toggle", () => { if ($("#maybe").open && !$("#unknown").innerHTML) renderResults(); });
 $("#search").addEventListener("submit", e => {
   e.preventDefault();
@@ -958,7 +968,7 @@ document.addEventListener("click", e => {
   if (d.onlyfam) { F.q = ""; F.fam = [d.onlyfam]; store.set("search_v3", F); SHOWN = 20; drawOptions(); renderResults(); $("#h-res").focus(); say(`Showing ${d.onlyfam}. ` + $("#h-res").textContent); }
   if (d.fixq) { F.q = d.fixq; store.set("search_v3", F); SHOWN = 20; drawOptions(); renderResults(); $("#h-res").focus(); say("Searching for " + d.fixq + ". " + $("#h-res").textContent); }
   if (d.resetall) { F = Object.assign(clone(DEFAULT), { q: F.q }); store.set("search_v3", F); SHOWN = 20; drawOptions(); renderResults(); $("#h-res").focus(); say("Filters cleared. " + $("#h-res").textContent); }
-  if (d.relax) { F[d.relax] = d.v; store.set("search_v3", F); drawOptions(); renderResults(); $("#h-res").focus(); say("Rule changed. " + $("#h-res").textContent); }
+  if (d.relax) { F[d.relax] = JSON.parse(d.v); store.set("search_v3", F); drawOptions(); renderResults(); $("#h-res").focus(); say("Rule changed. " + $("#h-res").textContent); }
   if (d.diary) { const open = b.getAttribute("aria-expanded") === "true"; b.setAttribute("aria-expanded", String(!open)); $("#slot-diary").innerHTML = open ? "" : diaryForm(BYID[d.diary]); if (!open) $("#d-type").focus(); }
   if (d.report) { const open = b.getAttribute("aria-expanded") === "true"; b.setAttribute("aria-expanded", String(!open)); $("#slot-report").innerHTML = open ? "" : reportForm(BYID[d.report]); if (!open) $("#r-field").focus(); }
   if (d.close) { $("#" + d.close).innerHTML = ""; const t = $(`[aria-controls="${d.close}"]`); if (t) { t.setAttribute("aria-expanded", "false"); t.focus(); } }
