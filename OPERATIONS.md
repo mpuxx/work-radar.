@@ -5,10 +5,20 @@
 |---|---|---|
 | `collect` | every 15 minutes | due sources → fetch → import → dedupe → alerts → export → Pages |
 | `discover` | Monday 05:20 | re-assesses candidates, adds agencies seen on job boards, flags moved boards |
-| `test` | every push | 16 fixture tests |
+| `health` | every 20 minutes | reads the live site; if data is over 60 min old, under 500 jobs, an empty shortlist or a failed deploy: starts a collection and opens one issue "Work Radar needs attention" (emailed to the owner). Closes it when healthy |
+| `test` | every push | fixture tests |
 
 GitHub can start scheduled runs a few minutes late, and pauses schedules on repos with no activity for 60 days.
 The state branch gets a commit every run, which counts as activity.
+
+## Guards against a broken site
+- Before every deploy, `python -m workradar.sitecheck` must pass (page present, data readable, 500+ listed jobs). If it fails, the deploy is skipped and the last good site stays up.
+- The app says so on the page when the last check is over 75 minutes old.
+- Saved filters always show a "Clear filters" link, so a filter saved on a device can't silently hide every job.
+
+## Daily shortlist
+`workradar/shortlist.py` gives each job a fit score (0-100) and plain reasons for the owner's areas; contracts only.
+The app's Shortlist page shows the top 15 from the last 3 days (widens to 7 or 14 if fewer), minus applied and "Not for me".
 
 ## Check now
 Actions → collect → Run workflow. Leave "source" empty for all, or enter a source id (e.g. `greenhouse:monzo`).

@@ -1,0 +1,93 @@
+name: health
+# The site's own alarm. Every 20 minutes it reads the LIVE site (not the repo) and checks:
+#   - the site answers, and its data is from the last 60 minutes
+#   - it lists at least 500 jobs, and the daily shortlist is not empty
+#   - the latest deploy to GitHub Pages did not fail
+# When something is wrong it (1) starts a collection if none is running, so the site heals itself, and
+# (2) opens one GitHub issue, "Work Radar needs attention", which GitHub emails to the repo owner.
+# When the site is healthy again it closes that issue with a note. It never opens a second issue for the same problem.
+# It runs separately from collect, so a stalled collect clock can't silence it.
+on:
+  schedule:
+    - cron: "7,27,47 * * * *"
+  workflow_dispatch:
+permissions:
+  actions: write
+  issues: write
+  deployments: read
+  pages: read
+concurrency:
+  group: workradar-health
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      MAX_AGE_MIN: "60"
+      MIN_JOBS: "500"
+    steps:
+      - name: Check the live site
+        id: h
+        run: |
+          site=$(gh api "repos/$REPO/pages" --jq .html_url 2>/dev/null || echo "https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/")
+          site="${site%/}/"
+          echo "site=$site" >> "$GITHUB_OUTPUT"
+          bad=""
+          code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 "$site") || code=000
+          [ "$code" = "200" ] || bad="$bad- The site didn't answer (HTTP $code).\n"
+          if curl -sf --max-time 60 "${site}data/status.json?t=$(date +%s)" -o status.json; then
+            gen=$(jq -r '.last_run.finished_at // .generated_at // empty' status.json || true)
+            then_s=$(date -d "${gen:-1970-01-01}" +%s 2>/dev/null || echo 0)
+            age=$(( ( $(date +%s) - then_s ) / 60 ))
+            echo "data age: ${age} min (last check $gen)"
+            [ "$age" -le "$MAX_AGE_MIN" ] || bad="$bad- The jobs are ${age} minutes old (last check $gen UTC). The limit is $MAX_AGE_MIN.\n"
+          else
+            bad="$bad- data/status.json didn't load.\n"
+          fi
+          if curl -sf --max-time 120 "${site}data/jobs.json?t=$(date +%s)" -o jobs.json; then
+            n=$(jq '[.[] | select(.listing_status=="listed")] | length' jobs.json || echo 0)
+            fit=$(jq '[.[] | select(.listing_status=="listed" and (.fit // 0) > 0)] | length' jobs.json || echo 0)
+            echo "listed jobs: $n, fit for the shortlist: $fit"
+            [ "$n" -ge "$MIN_JOBS" ] || bad="$bad- Only $n jobs are listed (the floor is $MIN_JOBS).\n"
+            scored=$(jq '[.[] | select(has("fit"))] | length' jobs.json || echo 0)   # 0 until the first deploy with the shortlist
+            [ "$fit" -gt 0 ] || [ "$scored" = "0" ] || bad="$bad- The daily shortlist is empty.\n"
+          else
+            bad="$bad- data/jobs.json didn't load.\n"
+          fi
+          dep=$(gh api "repos/$REPO/deployments?environment=github-pages&per_page=1" --jq '.[0].id // empty' || true)
+          if [ -n "$dep" ]; then
+            st=$(gh api "repos/$REPO/deployments/$dep/statuses?per_page=1" --jq '.[0].state // "unknown"' || echo unknown)
+            echo "latest deploy: $st"
+            case "$st" in failure|error) bad="$bad- The latest deploy to GitHub Pages ended in '$st'.\n";; esac
+          fi
+          printf '%b' "$bad" > problems.txt
+          if [ -s problems.txt ]; then echo "healthy=false" >> "$GITHUB_OUTPUT"; cat problems.txt; else echo "healthy=true" >> "$GITHUB_OUTPUT"; echo "all good"; fi
+      - name: Heal (start a collection if none is running)
+        if: steps.h.outputs.healthy == 'false'
+        run: |
+          busy=0
+          for st in queued in_progress waiting pending; do
+            q=$(gh api "repos/$REPO/actions/workflows/collect.yml/runs?status=$st&per_page=1" --jq .total_count); busy=$((busy + q))
+          done
+          echo "collect runs queued or running: $busy"
+          if [ "$busy" = "0" ]; then gh workflow run collect.yml -R "$REPO" --ref main && echo "started a collection"; fi
+      - name: Alert, or close the alert when healthy
+        run: |
+          gh api "repos/$REPO/labels" -f name=site-health -f color=c8f23d -f description="Raised by the health check" >/dev/null 2>&1 || true
+          open=$(gh api "repos/$REPO/issues?state=open&labels=site-health&per_page=1" --jq '.[0].number // empty')
+          when=$(TZ=Europe/London date '+%a %-d %b, %H:%M UK time')
+          if [ "${{ steps.h.outputs.healthy }}" = "false" ]; then
+            if [ -z "$open" ]; then
+              body=$(printf 'Found at %s by the health check.\n\n%s\nWhat already happened: a fresh collection was started automatically (unless one was already running). If the site is fine again within the hour, this issue closes itself.\n\nIf it stays open: Actions > collect > look at the latest run.\nSite: %s' "$when" "$(cat problems.txt)" "${{ steps.h.outputs.site }}")
+              gh api "repos/$REPO/issues" -f title="Work Radar needs attention" -f body="$body" -f "labels[]=site-health" -f "assignees[]=$GITHUB_REPOSITORY_OWNER" --jq .html_url
+            else
+              echo "alert #$open is already open"
+            fi
+          elif [ -n "$open" ]; then
+            gh api "repos/$REPO/issues/$open/comments" -f body="Healthy again at $when: fresh jobs, site up, shortlist filled. Closing." >/dev/null
+            gh api -X PATCH "repos/$REPO/issues/$open" -f state=closed -f state_reason=completed >/dev/null
+            echo "closed alert #$open"
+          fi

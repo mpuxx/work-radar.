@@ -168,6 +168,10 @@ ul.items { list-style: none; margin: 0; padding: 0; display: grid; gap: 1rem }
 .btn[data-toggle][aria-pressed="true"] { background: var(--paper); color: var(--ink) }
 .hiddenline { font-size: .95rem; color: var(--muted) }
 .hiddenline .famlink { margin: 0 }
+/* Today's shortlist */
+.shorthead { display: grid; gap: .35rem }
+.shortlink { font-weight: 700 }
+.stale { background: var(--warn-bg); color: var(--warn-ink); border-radius: 10px; padding: .5rem .75rem }
 .new { background: var(--accent); color: var(--accent-ink); padding: 0 .4rem; border-radius: 6px; font-weight: 700 }
 
 /* Sources table */
@@ -191,6 +195,7 @@ footer .wrap { display: grid; gap: .5rem }
     <span class="tagline">Work. Without the performance.</span>
     <nav class="main" aria-label="Main">
       <ul>
+        <li><a href="#short" data-view="short">Shortlist <span class="count" id="c-short"></span></a></li>
         <li><a href="#find" data-view="find">Find work</a></li>
         <li><a href="#saved" data-view="saved">Saved jobs <span class="count" id="c-saved"></span></a></li>
         <li><a href="#diary" data-view="diary">My diary <span class="count" id="c-diary"></span></a></li>
@@ -228,6 +233,8 @@ footer .wrap { display: grid; gap: .5rem }
       <p class="hero-sub">UK contract roles from all of these, in one list. Close the other 20 tabs.</p>
       <ul class="strip" id="strip" aria-label="Where these jobs come from"></ul>
       <p class="status-line" id="status">Loading the latest check…</p>
+      <p class="stale" id="stale-find" hidden></p>
+      <p class="hero-sub" id="shortlink" hidden></p>
     </div>
 
     <form class="search" id="search" aria-labelledby="h-search" novalidate>
@@ -275,6 +282,20 @@ footer .wrap { display: grid; gap: .5rem }
       </details>
       <div class="done" id="uptodate" hidden><h2>You're up to date.</h2><p>Go do something else. We check again <span id="nextcheck">in about 15 minutes</span>.</p></div>
     </section>
+  </div>
+
+  <!-- TODAY'S SHORTLIST: the best-fit contract roles for you, so you only review and apply -->
+  <div class="view" id="v-short" hidden>
+    <div class="shorthead">
+      <h1 tabindex="-1">Your shortlist <mark>for today</mark></h1>
+      <p class="hero-sub" id="short-sub">Loading…</p>
+      <p class="status-line" id="short-status"></p>
+      <p class="stale" id="stale-short" hidden></p>
+      <p class="hiddenline" id="short-hidden" hidden></p>
+    </div>
+    <ol class="cards" id="short-list"></ol>
+    <div class="done" id="short-done" hidden><h2>You're done for today.</h2><p id="short-done-p">Nothing new fits you right now. We check every 15 minutes.</p></div>
+    <p class="note"><a href="#find">Search every role yourself on Find work</a></p>
   </div>
 
   <!-- ONE JOB -->
@@ -389,6 +410,10 @@ const STAGES = ["Saved", "Applied", "Recruiter call", "Interview", "Offer", "Not
 /* ---------- Applied and opened: kept on this device, carried across every copy of the same job ---------- */
 // applied: { job_id: { at, title, who, url, src } }   opened: { job_id: { at, src, asked } }
 let applied = store.get("applied", {}), opened = store.get("opened", {});
+// "Not for me" on the shortlist: { job_id: time }. Kept on this device; it only hides the job from the shortlist.
+let skipped = store.get("skip", {});
+(() => { const old = Date.now() - 60 * 864e5; for (const k in skipped) if (skipped[k] < old) delete skipped[k]; })();
+const skippedFor = j => idsOf(j).some(i => skipped[i]);
 (() => { const old = Date.now() - 120 * 864e5; for (const k in opened) if (opened[k].at < old) delete opened[k]; })();
 const keepMine = () => { store.set("applied", applied); store.set("opened", opened); };
 const idsOf = j => j ? [j.id, ...(j.ids || []), j.repost].filter(Boolean) : [];
@@ -574,8 +599,8 @@ function foundText(j) {
   if (j.kind === "agency") return `${pos(j.orgName)} own site`;
   return j.sourceName;
 }
-function card(j) {
-  const maybe = verdict(rules(j, F)) === "unknown";
+function card(j, _i, mode) {
+  const short = mode === "short", maybe = !short && verdict(rules(j, F)) === "unknown";
   return `<li class="card${maybe ? " maybe" : ""}${appliedFor(j) ? " was-applied" : ""}" id="card-${j.id}">
     ${mineHTML(j)}
     <h3>${esc(j.title)}</h3>
@@ -585,12 +610,41 @@ function card(j) {
       <dt>Where and how</dt><dd>${whereText(j)}</dd>
       ${j.clr ? `<dt>Clearance</dt><dd>${esc(clrText(j))}</dd>` : ""}
       ${j.ai ? `<dt>AI mentioned</dt><dd>The advert mentions ${esc(j.ai)}</dd>` : ""}
-      <dt>Why it matches</dt><dd>${whyList(j, F)}</dd>
+      ${short ? `<dt>Why it's on your list</dt><dd><ul class="why">${j.fitWhy.map(w => `<li>${esc(w)}</li>`).join("")}</ul></dd>`
+        : `<dt>Why it matches</dt><dd>${whyList(j, F)}</dd>`}
     </dl>
     <p class="found">Found on ${esc(foundText(j))}${j.also.length ? `. Also on ${esc(j.also.slice(0, 2).join(", "))}${j.also.length > 2 ? ` and ${j.also.length - 2} more` : ""}` : ""}.</p>
-    <div class="actions"><button type="button" class="btn primary" data-expand="${j.id}" aria-expanded="false" aria-controls="panel-${j.id}"><span class="lbl">View job</span><span class="vh">: ${esc(j.title)}</span></button>${appliedBtn(j)}${saveBtn(j)}</div>
+    <div class="actions"><button type="button" class="btn primary" data-expand="${j.id}" aria-expanded="false" aria-controls="panel-${j.id}"><span class="lbl">View job</span><span class="vh">: ${esc(j.title)}</span></button>${appliedBtn(j)}${saveBtn(j)}${short ? `<button type="button" class="btn quiet" data-skip="${j.id}">Not for me<span class="vh">: ${esc(j.title)}</span></button>` : ""}</div>
     <div class="jobpanel" id="panel-${j.id}" hidden></div>
   </li>`;
+}
+
+/* ---------- Today's shortlist ---------- */
+// The best-fit contract roles, scored by the collector (fit 1-100, with plain reasons). Jobs you applied to or said
+// "Not for me" to are left out. Newest first: last 3 days, widened to 7 or 14 days only when that's too few.
+const SHORT_N = 15;
+const daysOld = j => j.when ? (Date.now() - new Date(j.when)) / 864e5 : 99;
+function shortlist() {
+  const pool = J.filter(j => j.fit > 0 && !appliedFor(j) && !skippedFor(j));
+  let days = 3, list = [];
+  for (days of [3, 7, 14]) { list = pool.filter(j => daysOld(j) < days); if (list.length >= SHORT_N) break; }
+  list.sort((a, b) => b.fit - a.fit || b.when.localeCompare(a.when));
+  return { days, list: list.slice(0, SHORT_N), more: Math.max(0, list.length - SHORT_N) };
+}
+let LOADED = false;
+function renderShort() {
+  if (!LOADED) { $("#short-done").hidden = true; return; }
+  const { days, list } = shortlist(), n = list.length;
+  const today = new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/London" });
+  $("#short-sub").textContent = n ? `${n} best-fit contract role${n === 1 ? "" : "s"} for ${today}, from the last ${days} days. Review, apply, done.` : `Nothing new fits you for ${today} yet.`;
+  $("#short-status").textContent = "Your areas: business analysis, AI, Scrum and agile, delivery, digital, design ops, media and broadcast. Contracts only.";
+  const nSkip = J.filter(j => j.fit > 0 && skippedFor(j)).length, nApp = J.filter(j => j.fit > 0 && appliedFor(j)).length, hl = $("#short-hidden");
+  hl.hidden = !(nSkip || nApp);
+  hl.innerHTML = [nApp ? `${nApp} you applied to ${nApp === 1 ? "is" : "are"} left out.` : "", nSkip ? `${nSkip} you said "Not for me" to ${nSkip === 1 ? "is" : "are"} hidden. <button type="button" class="famlink" data-unskip="1">Bring ${nSkip === 1 ? "it" : "them"} back</button>` : ""].filter(Boolean).join(" ");
+  $("#short-list").innerHTML = list.map(j => card(j, 0, "short")).join("");
+  $("#short-list").hidden = !n;
+  $("#short-done").hidden = !!n;
+  $("#c-short").textContent = n ? `(${n})` : "";
 }
 
 /* ---------- Find work ---------- */
@@ -604,7 +658,8 @@ function renderResults() {
   LASTEX = ex;
   const n = ex.length;
   $("#h-res").textContent = n === 0 ? "No jobs match all your rules" : `${n.toLocaleString("en-GB")} job${n === 1 ? "" : "s"} match${n === 1 ? "es" : ""} your rules`;
-  $("#rules").textContent = "Your rules: " + rulesText(F);
+  const changed = Object.keys(DEFAULT).some(k => k !== "q" && JSON.stringify(F[k]) !== JSON.stringify(DEFAULT[k]));
+  $("#rules").innerHTML = "Your rules: " + esc(rulesText(F)) + (changed ? ` <button type="button" class="famlink" data-resetall="1">Clear filters</button>` : "");
   const hl = $("#hiddenline"); hl.hidden = !HIDDEN;
   hl.innerHTML = HIDDEN ? `${HIDDEN} job${HIDDEN === 1 ? "" : "s"} you applied to ${HIDDEN === 1 ? "is" : "are"} hidden. <button type="button" class="famlink" data-showapplied="1">Show ${HIDDEN === 1 ? "it" : "them"}</button>` : "";
   const byFam = {}; ex.forEach(j => byFam[j.family] = (byFam[j.family] || 0) + 1);
@@ -621,7 +676,9 @@ function renderResults() {
       ["clr", "any", "Any clearance"], ["rate", "any", "Any day rate"], ["ir35", "any", "Any IR35"]]
       .filter(([k, v]) => F[k] !== v).map(([k, v, l]) => { const g = clone(F); g[k] = v; return [k, v, l, split(g)[0].length]; }).filter(x => x[3] > 0);
     const seen = new Set(), best = tries.filter(x => !seen.has(x[0]) && seen.add(x[0])).slice(0, 3);
+    const sl = shortlist().list.length;
     em.innerHTML = `<p>We checked ${J.length.toLocaleString("en-GB")} live roles. None meets every rule. We never sneak in roles that break your rules.</p>` +
+      (sl ? `<p><a class="shortlink" href="#short">Or see today's shortlist: ${sl} best-fit contract${sl === 1 ? "" : "s"} for you</a></p>` : "") +
       (fix ? `<p><b>Did you mean "${esc(fix)}"?</b></p><div class="actions"><button type="button" class="btn primary" data-fixq="${esc(fix)}">Search for "${esc(fix)}"</button></div>` : "") +
       (nClean ? `<div class="actions"><button type="button" class="btn${fix ? "" : " primary"}" data-resetall="1">Clear all filters (${nClean} job${nClean === 1 ? "" : "s"} with your job title)</button></div>` : "") +
       (best.length ? `<p><b>Change one rule?</b></p><div class="actions">${best.map(([k, v, l, c]) =>
@@ -825,16 +882,22 @@ function renderSources() {
 }
 
 /* ---------- Routing: remember the view and the scroll position ---------- */
-const VIEWS = ["find", "job", "saved", "diary", "sources"];
+const VIEWS = ["short", "find", "job", "saved", "diary", "sources"];
 let current = null;
 function route(first) {
   let h = location.hash.slice(1);
-  if (!h) h = store.get("last_view", "find");
+  // The shortlist is the front page. It opens first once for everyone, then the page remembers where you were.
+  if (!h) h = store.get("short_seen", false) ? store.get("last_view", "short") : "short";
+  store.set("short_seen", true);
   const v = h.startsWith("job-") ? "job" : VIEWS.includes(h) ? h : "find";
   if (current === "find") store.set("scroll", scrollY);
   for (const x of VIEWS) $("#v-" + x).hidden = x !== v;
   $$("nav.main a").forEach(a => a.dataset.view === (v === "job" ? "find" : v) ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
   store.set("last_view", h);
+  // One copy of a job card on the page at a time, so its buttons always act on the card you see.
+  if (v !== "short") $("#short-list").innerHTML = "";
+  if (v !== "find") { $("#exact").innerHTML = ""; $("#unknown").innerHTML = ""; }
+  if (v === "short") renderShort();
   if (v === "job") renderJob(h.slice(4));
   if (v === "saved") renderSaved();
   if (v === "diary") renderDiary();
@@ -873,6 +936,14 @@ document.addEventListener("click", e => {
   if (d.notyet) { const j = BYID[d.notyet]; idsOf(j).forEach(i => { if (opened[i]) opened[i].asked = true; }); keepMine(); refreshMine(j.id); say("Okay. Left as not applied."); }
   if (d.showapplied) { F.applied = "show"; store.set("search_v3", F); drawOptions(); renderResults(); $("#h-res").focus(); say("Showing jobs you applied to. " + $("#h-res").textContent); }
   if (d.unapply) { delete applied[d.unapply]; keepMine(); renderSaved(); $("#h-ap").setAttribute("tabindex", "-1"); $("#h-ap").focus(); say("No longer marked as applied."); }
+  if (d.skip) {
+    const j = BYID[d.skip]; skipped[j.id] = Date.now(); store.set("skip", skipped);
+    const c = $("#card-" + j.id), next = c && c.nextElementSibling;
+    renderShort();
+    const f = next && document.getElementById(next.id); (f ? f.querySelector(".btn") : $("#v-short h1")).focus({ preventScroll: false });
+    say("Hidden from your shortlist. " + $("#short-sub").textContent);
+  }
+  if (d.unskip) { skipped = {}; store.set("skip", skipped); renderShort(); $("#v-short h1").focus(); say("Brought back. " + $("#short-sub").textContent); }
   if (d.open) store.set("last_job", d.open);
   if (d.expand) toggleJob(d.expand);
   if (d.collapse) { toggleJob(d.collapse, false); const c = $("#card-" + d.collapse); if (c) { c.scrollIntoView({ block: "nearest" }); $(`[data-expand="${d.collapse}"]`).focus({ preventScroll: true }); } }
@@ -939,7 +1010,7 @@ function adapt(x, src) {
     attendance: x.attendance || "Not stated", age: x.published_at ? Math.max(0, Math.floor((Date.now() - new Date(x.published_at)) / 864e5)) : null,
     first_detected: x.first_detected_at, dup: x.dup_group, also: [], ids: [], repost: x.repost_of || "", when: x.published_at || x.first_detected_at || "",
     sourceName: s.org_kind === "job_board" ? s.org_name : (s.org_name || "the employer's site"), kind: s.org_kind, orgName: s.org_name || "the employer",
-    tender: s.org_kind === "public_sector",
+    tender: s.org_kind === "public_sector", fit: x.fit || 0, fitWhy: x.fit_why || [],
     flags: (x.issues || []).filter(i => /conflict|visit/i.test(i)).slice(0, 2).concat(x.stale ? ["The source didn't answer at the last check, so this may be out of date"] : []) };
 }
 drawOptions(); counts();
@@ -955,7 +1026,8 @@ drawOptions(); counts();
       if (j.dup && seen[j.dup]) { const k = seen[j.dup]; k.ids.push(j.id); if (j.repost) k.ids.push(j.repost); if (!k.also.includes(j.sourceName) && j.sourceName !== k.sourceName) k.also.push(j.sourceName); continue; }
       if (j.dup) seen[j.dup] = j; J.push(j);
     }
-    J.sort((a, b) => b.when.localeCompare(a.when));   // newest first, so the morning view starts with what's fresh
+    J.sort((a, b) => b.when.localeCompare(a.when));
+    LOADED = true;   // newest first, so the morning view starts with what's fresh
     J.forEach(j => { BYID[j.id] = j; j.ids.forEach(i => { if (!BYID[i]) BYID[i] = j; }); });   // every copy of a job points at its one card
     const lr = status.last_run || {}, fails = status.partial_failures || [];
     const live = sources.filter(s => s.status === "active" && s.last_success_at), by = {};
@@ -966,12 +1038,23 @@ drawOptions(); counts();
     const direct = J.length ? Math.round(100 * J.filter(j => j.kind === "employer" || j.kind === "agency").length / J.length) : 0;
     $("#status").innerHTML = `${J.length.toLocaleString("en-GB")} live roles, ${direct}% straight from company and agency sites. Checked ${esc(ukTime(lr.finished_at))}.` +
       (fails.length ? ` ${fails.length} source${fails.length > 1 ? "s" : ""} didn't answer. <a href="#sources">See which</a>.` : "");
+    // Never quietly out of date: say so when the last check is over 75 minutes old.
+    const lastAt = lr.finished_at || status.generated_at, mins = lastAt ? (Date.now() - new Date(lastAt)) / 6e4 : 999;
+    if (mins > 75) {
+      const t = `The last check was ${ukTime(lastAt)}, over ${mins > 120 ? Math.floor(mins / 60) + " hours" : "an hour"} ago, so the newest jobs may be missing. Work Radar restarts the check by itself; you don't need to do anything.`;
+      for (const id of ["#stale-find", "#stale-short"]) { $(id).hidden = false; $(id).textContent = t; }
+    }
+    const sl = shortlist().list.length;
+    $("#shortlink").hidden = !sl;
+    $("#shortlink").innerHTML = `<a class="shortlink" href="#short">Today's shortlist: ${sl} best-fit contract${sl === 1 ? "" : "s"} for you</a>`;
+    $("#c-short").textContent = sl ? `(${sl})` : "";
     if (status.next_check_at) $("#nextcheck").textContent = "at " + new Date(status.next_check_at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" });
     route(true);
   } catch (err) {
     console.log(err);
     $("#status").textContent = "We couldn't load the latest jobs. Please refresh the page in a minute.";
     $("#h-res").textContent = "Jobs didn't load";
+    $("#short-sub").textContent = "We couldn't load the latest jobs. Please refresh the page in a minute.";
     route(true);
   }
 })();
