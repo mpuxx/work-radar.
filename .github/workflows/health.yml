@@ -6,7 +6,7 @@ name: health
 # When something is wrong it (1) starts a collection if none is running, so the site heals itself, and
 # (2) opens one GitHub issue, "Work Radar needs attention", which GitHub emails to the repo owner.
 # When the site is healthy again it closes that issue with a note. It never opens a second issue for the same problem.
-# It runs separately from collect, so a stalled collect clock can't silence it.
+# It runs on its own schedule AND is started by every collect run (GitHub's timer is unreliable on this repo).
 on:
   schedule:
     - cron: "7,27,47 * * * *"
