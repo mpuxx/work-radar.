@@ -112,3 +112,8 @@ jobs:
           # GitHub's own schedule is unreliable (it ran twice overnight on 26-27 Nov), so the chain never stands down for it:
           # a queued run is the only signal that the next collection is already coming.
           if [ "$queued" = "0" ] && [ "$disc" = "0" ]; then gh workflow run collect.yml -R "$REPO" --ref main; fi
+      # GitHub's own timer has never fired on this repo (health.yml's schedule didn't run on 4 Dec), so every
+      # collection also starts the health check, after its deploy has had time to go live.
+      - name: Run the site health check
+        if: always()
+        run: gh workflow run health.yml -R "$REPO" --ref main || true
